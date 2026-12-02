@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+*.tgz
+*.log
+.DS_Store
+.env
+# A local Homebridge for trying the plugin (pairings and caches stay out of git)
+.homebridge-dev/
