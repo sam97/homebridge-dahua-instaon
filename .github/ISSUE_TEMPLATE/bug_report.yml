@@ -1,0 +1,33 @@
+name: Problem report
+description: Something doesn't work as expected
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report this. Please **don't paste keys, passwords or
+        your full DVR serial**.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor report
+      description: The output of `npx dahua-instaon-p2p doctor <serial> --profile instaon --mode auto` (it has no secrets, and masks the serial and addresses).
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Homebridge log
+      description: The plugin's lines around the problem. With `debugTunnel` on, please mask your DVR serial and IP addresses.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Plugin, Homebridge, Node.js, and the DVR model and firmware if you know them.
+    validations:
+      required: true

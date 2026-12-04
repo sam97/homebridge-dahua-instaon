@@ -1,14 +1,60 @@
 {
   "name": "homebridge-dahua-instaon",
   "displayName": "Dahua InstaOn DVR",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "HomeKit cameras for CP Plus (InstaOn) and Dahua DVRs over the vendor's P2P cloud, with a built-in tunnel.",
+  "description": "HomeKit cameras for CP Plus (InstaOn) and Dahua DVRs over the vendor's P2P cloud, with a built-in tunnel and HEVC support.",
   "license": "MIT",
   "author": "Abdul Haseeb",
+  "homepage": "https://github.com/sam97/homebridge-dahua-instaon#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sam97/homebridge-dahua-instaon.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sam97/homebridge-dahua-instaon/issues"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "config.schema.json",
+    "LICENSE",
+    "README.md"
+  ],
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || ^26.0.0",
     "homebridge": "^1.8.0 || ^2.0.0"
   },
-  "keywords": ["homebridge-plugin", "homekit", "camera", "dahua", "cp plus", "instaon", "p2p", "hevc"]
+  "keywords": [
+    "homebridge-plugin",
+    "homekit",
+    "camera",
+    "dahua",
+    "cp plus",
+    "instaon",
+    "easy4ip",
+    "p2p",
+    "hevc"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings=0 src test",
+    "test": "node --import tsx --test \"test/**/*.test.ts\"",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "dahua-instaon-p2p": "file:../dahua-instaon-p2p",
+    "ffmpeg-for-homebridge": "^2.2.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.2.0",
+    "eslint": "^10.9.0",
+    "homebridge": "^2.5.1",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.67.0"
+  }
 }

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: homebridge-dahua-instaon
+      # Until dahua-instaon-p2p is on npm, the plugin uses it from a sibling checkout.
+      - uses: actions/checkout@v4
+        with:
+          repository: sam97/dahua-instaon-p2p
+          path: dahua-instaon-p2p
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Build the library
+        working-directory: dahua-instaon-p2p
+        run: npx -y pnpm@10 install --frozen-lockfile && npx -y pnpm@10 run build
+      - name: Install
+        working-directory: homebridge-dahua-instaon
+        run: npm ci
+      - name: Type check, lint and test
+        working-directory: homebridge-dahua-instaon
+        run: npm run typecheck && npm run lint && npm test
+      - name: Build
+        working-directory: homebridge-dahua-instaon
+        run: npm run build
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
