@@ -1,0 +1,117 @@
+<div class="card card-body mb-3">
+  <h5 class="card-title mb-1">Find cameras</h5>
+  <p class="small text-muted mb-2">
+    Connects to your DVR with the serial and login entered below, and lists its channels with a
+    snapshot of each, so you can pick the ones to show in HomeKit. It uses one more of the DVR's
+    P2P sessions for a few seconds.
+  </p>
+  <div>
+    <button type="button" id="find" class="btn btn-primary btn-sm">Find cameras</button>
+    <span id="status" class="small ms-2 ml-2"></span>
+  </div>
+  <div id="results" class="mt-3" style="display: none">
+    <p id="summary" class="small mb-2"></p>
+    <div id="list"></div>
+    <details id="unused-box" class="mt-2" style="display: none">
+      <summary class="small">Channels without a camera</summary>
+      <div id="unused" class="mt-2"></div>
+    </details>
+    <button type="button" id="apply" class="btn btn-primary btn-sm mt-3">Use the selected cameras</button>
+  </div>
+</div>
+
+<style>
+  .cam { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
+  .cam img, .cam .nothumb { width: 160px; height: 90px; object-fit: cover; border-radius: 4px; flex: none; background: rgba(127, 127, 127, 0.15); }
+  .cam .nothumb { display: flex; align-items: center; justify-content: center; font-size: 0.75rem; text-align: center; padding: 0.25rem; }
+  .cam .ch { width: 3.5rem; flex: none; font-size: 0.85rem; }
+  .cam input[type='text'] { max-width: 16rem; }
+</style>
+
+<script>
+  (async () => {
+    const PLATFORM = 'InstaOnDVR';
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, props = {}, children = []) => {
+      const node = Object.assign(document.createElement(tag), props);
+      node.append(...children);
+      return node;
+    };
+
+    homebridge.showSchemaForm();
+
+    async function configBlocks() {
+      const blocks = await homebridge.getPluginConfig();
+      if (!blocks.length) {
+        blocks.push({ platform: PLATFORM, name: 'InstaOn DVR', cameras: [] });
+      }
+      return blocks;
+    }
+
+    // One row per channel: a checkbox, the snapshot, the channel number and an editable name.
+    function row(ch, existing, checked) {
+      const box = el('input', { type: 'checkbox', checked, className: 'form-check-input' });
+      const name = el('input', { type: 'text', value: existing?.name ?? ch.name, className: 'form-control form-control-sm' });
+      const thumb = ch.thumbnail
+        ? el('img', { src: ch.thumbnail, alt: `Channel ${ch.channel}` })
+        : el('div', { className: 'nothumb text-muted', textContent: ch.thumbnailError ? 'No picture' : '' });
+      if (ch.thumbnailError) {
+        thumb.title = ch.thumbnailError;
+      }
+      const label = el('label', { className: 'cam' }, [box, thumb, el('span', { className: 'ch', textContent: `ch ${ch.channel}` }), name]);
+      label.dataset.channel = String(ch.channel);
+      return { label, box, name, channel: ch.channel, existing };
+    }
+
+    let rows = [];
+
+    $('find').addEventListener('click', async () => {
+      const [config] = await configBlocks();
+      $('find').disabled = true;
+      $('status').textContent = 'Connecting to the DVR… this takes about 10–30 seconds.';
+      try {
+        const result = await homebridge.request('/discover', config);
+        const cameras = Array.isArray(config.cameras) ? config.cameras : [];
+        const byChannel = new Map(cameras.map((c) => [Number(c.channel), c]));
+        const anyConfigured = byChannel.size > 0;
+
+        rows = [];
+        $('list').replaceChildren();
+        $('unused').replaceChildren();
+        for (const ch of result.channels) {
+          const existing = byChannel.get(ch.channel);
+          const unused = ch.enabled === false && !existing;
+          const r = row(ch, existing, existing ? true : !anyConfigured && !unused);
+          rows.push(r);
+          (unused ? $('unused') : $('list')).append(r.label);
+        }
+        $('unused-box').style.display = $('unused').childElementCount ? '' : 'none';
+        const used = result.channels.filter((c) => c.enabled !== false).length;
+        $('summary').textContent = `${result.model || 'DVR'}: ${result.channels.length} channels` +
+          (used < result.channels.length ? `, ${used} with a camera` : '') +
+          ` (connected ${result.mode} in ${(result.ms / 1000).toFixed(1)} s). Tick the cameras to show in HomeKit, and name them as you like.`;
+        $('results').style.display = '';
+        $('status').textContent = '';
+      } catch (err) {
+        $('status').textContent = '';
+        homebridge.toast.error(err?.message || String(err), 'Find cameras');
+      } finally {
+        $('find').disabled = false;
+      }
+    });
+
+    $('apply').addEventListener('click', async () => {
+      const blocks = await configBlocks();
+      const config = blocks[0];
+      const found = new Set(rows.map((r) => r.channel));
+      // Cameras on channels the DVR didn't list (e.g. with a source URL) are kept as they are.
+      const kept = (Array.isArray(config.cameras) ? config.cameras : []).filter((c) => !found.has(Number(c.channel)));
+      const picked = rows
+        .filter((r) => r.box.checked)
+        .map((r) => ({ ...(r.existing ?? {}), name: r.name.value.trim() || `Camera ${r.channel}`, channel: r.channel }));
+      config.cameras = [...kept, ...picked].sort((a, b) => Number(a.channel) - Number(b.channel));
+      await homebridge.updatePluginConfig(blocks);
+      homebridge.toast.success(`${config.cameras.length} camera(s) set. Please press Save to keep them.`, 'Find cameras');
+    });
+  })();
+</script>

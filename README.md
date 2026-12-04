@@ -42,8 +42,10 @@ view, **H.265 (HEVC) cameras included**: the plugin converts them to the H.264 t
 1. Install the plugin from the Homebridge UI (search for *Dahua InstaOn*), or with
    `npm install -g homebridge-dahua-instaon`.
 2. In the plugin's settings, enter the DVR's serial, its username and password, and for InstaOn the
-   client username and key. Then add your cameras, each with a name and its DVR channel (starting
-   at 1; the InstaOn app counts from 0).
+   client username and key. Then press **Find cameras**: the plugin connects to the DVR, lists its
+   channels with a snapshot of each, and you tick the cameras to show in HomeKit and name them.
+   Please press **Save** afterwards. You can also add cameras by hand, each with a name and its
+   DVR channel (starting at 1; the InstaOn app counts from 0).
 3. Please run the plugin as a **child bridge** (Homebridge UI → the plugin → *Bridge Settings*). It
    keeps the cameras apart from your other accessories, so a camera problem can't affect them.
 4. Restart Homebridge, and add the cameras in the Home app.

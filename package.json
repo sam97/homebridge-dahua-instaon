@@ -18,6 +18,7 @@
   "main": "dist/index.js",
   "files": [
     "dist",
+    "homebridge-ui",
     "config.schema.json",
     "LICENSE",
     "README.md"
@@ -45,6 +46,7 @@
     "prepack": "npm run build"
   },
   "dependencies": {
+    "@homebridge/plugin-ui-utils": "^2.3.1",
     "dahua-instaon-p2p": "file:../dahua-instaon-p2p",
     "ffmpeg-for-homebridge": "^2.2.2"
   },

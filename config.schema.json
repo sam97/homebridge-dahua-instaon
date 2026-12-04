@@ -1,6 +1,7 @@
 {
   "pluginAlias": "InstaOnDVR",
   "pluginType": "platform",
+  "customUi": true,
   "singular": true,
   "strictValidation": false,
   "headerDisplay": "HomeKit cameras for a CP Plus (InstaOn) or Dahua (Easy4ip) DVR, reached through the vendor's P2P cloud with a built-in tunnel. Please refer to the [README](https://github.com/sam97/homebridge-dahua-instaon#readme) for setup.",

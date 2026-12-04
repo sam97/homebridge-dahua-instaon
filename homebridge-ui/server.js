@@ -1,0 +1,33 @@
+// The settings page's server side. The Homebridge UI starts it while the plugin's settings are
+// open, and the page calls it to find the DVR's cameras.
+import { HomebridgePluginUiServer, RequestError } from '@homebridge/plugin-ui-utils';
+import bundledFfmpeg from 'ffmpeg-for-homebridge';
+
+import { parseConfig } from '../dist/config/config.js';
+import { discoverCameras } from '../dist/discovery/discover.js';
+
+class SettingsServer extends HomebridgePluginUiServer {
+  constructor() {
+    super();
+    this.busy = false;
+    this.onRequest('/discover', (body) => this.discover(body));
+    this.ready();
+  }
+
+  /** body: the plugin's config block as currently shown on the page (saved or not). */
+  async discover(body) {
+    if (this.busy) {
+      throw new RequestError('Already looking for cameras, please wait.', {});
+    }
+    this.busy = true;
+    try {
+      return await discoverCameras(parseConfig(body ?? {}, bundledFfmpeg));
+    } catch (err) {
+      throw new RequestError(err instanceof Error ? err.message : String(err), {});
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+
+new SettingsServer();
