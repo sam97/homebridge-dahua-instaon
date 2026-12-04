@@ -1,0 +1,212 @@
+{
+  "pluginAlias": "InstaOnDVR",
+  "pluginType": "platform",
+  "singular": true,
+  "strictValidation": false,
+  "headerDisplay": "HomeKit cameras for a CP Plus (InstaOn) or Dahua (Easy4ip) DVR, reached through the vendor's P2P cloud with a built-in tunnel. Please refer to the [README](https://github.com/sam97/homebridge-dahua-instaon#readme) for setup.",
+  "footerDisplay": "Running the plugin as a child bridge is recommended: it keeps the cameras apart from your other accessories.",
+  "schema": {
+    "type": "object",
+    "required": ["name", "serial", "cameras"],
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "InstaOn DVR"
+      },
+      "serial": {
+        "title": "DVR serial number",
+        "description": "As shown in the vendor's app (device details) or on the DVR's label.",
+        "type": "string",
+        "placeholder": "e.g. 1A2B3C4D5E6F7G8H"
+      },
+      "profile": {
+        "title": "Cloud",
+        "type": "string",
+        "default": "instaon",
+        "oneOf": [
+          { "title": "CP Plus / InstaOn", "enum": ["instaon"] },
+          { "title": "Dahua / Easy4ip (Imou, Intelbras Mibo)", "enum": ["easy4ip"] }
+        ]
+      },
+      "mode": {
+        "title": "Connection",
+        "type": "string",
+        "default": "auto",
+        "oneOf": [
+          { "title": "Automatic: direct, falling back to the cloud relay", "enum": ["auto"] },
+          { "title": "Direct only (hole punch)", "enum": ["direct"] },
+          { "title": "Cloud relay only", "enum": ["relay"] }
+        ]
+      },
+      "username": {
+        "title": "DVR username",
+        "type": "string",
+        "placeholder": "admin"
+      },
+      "password": {
+        "title": "DVR password",
+        "type": "string"
+      },
+      "clientUsername": {
+        "title": "InstaOn client username",
+        "description": "The InstaOn cloud needs a client identity, which you supply yourself. This plugin doesn't include one.",
+        "type": "string"
+      },
+      "clientUserkey": {
+        "title": "InstaOn client key",
+        "type": "string"
+      },
+      "cameras": {
+        "title": "Cameras",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["name", "channel"],
+          "properties": {
+            "name": { "title": "Name", "type": "string" },
+            "channel": {
+              "title": "DVR channel",
+              "description": "Starting at 1. The InstaOn app counts from 0, so its channel 0 is channel 1 here.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "source": {
+              "title": "Source URL (optional)",
+              "description": "An RTSP or HTTP URL to use instead of the DVR, for example from a restreamer such as go2rtc.",
+              "type": "string",
+              "placeholder": "rtsp://…"
+            }
+          }
+        }
+      },
+      "encoder": {
+        "title": "H.264 encoder",
+        "type": "string",
+        "default": "libx264",
+        "oneOf": [
+          { "title": "libx264 (software, works everywhere)", "enum": ["libx264"] },
+          { "title": "VAAPI (Intel/AMD hardware, uses the system's FFmpeg)", "enum": ["h264_vaapi"] },
+          { "title": "V4L2 M2M (Raspberry Pi hardware, experimental)", "enum": ["h264_v4l2m2m"] }
+        ]
+      },
+      "hdLive": {
+        "title": "Use the main stream for large live views (up to 1080p)",
+        "description": "Full-screen views decode the DVR's main stream for real HD. That costs CPU (about 0.6 of a core for 1440p HEVC) and ~2 Mbps of DVR upload per viewer. On a Raspberry Pi, please turn this off.",
+        "type": "boolean",
+        "default": true
+      },
+      "maxBitrate": {
+        "title": "Max live bitrate (kbps)",
+        "type": "integer",
+        "default": 2500,
+        "minimum": 100,
+        "maximum": 8000
+      },
+      "minBitrate": {
+        "title": "Min bitrate for sub-stream views 640 wide or more (kbps)",
+        "description": "HomeKit often asks for very low bitrates; smaller (remote) views keep what HomeKit asked for.",
+        "type": "integer",
+        "default": 600,
+        "minimum": 0,
+        "maximum": 8000
+      },
+      "hdMinBitrate": {
+        "title": "Min bitrate for main-stream views (kbps)",
+        "type": "integer",
+        "default": 1500,
+        "minimum": 0,
+        "maximum": 8000
+      },
+      "hdMinWidth": {
+        "title": "Requested width at which the main stream is used",
+        "type": "integer",
+        "default": 1280,
+        "minimum": 320,
+        "maximum": 1920
+      },
+      "secretsDir": {
+        "title": "Credentials folder (optional)",
+        "description": "Instead of the fields above: a folder with instaon-client.json (client_username, client_userkey) and rtsp-auth.json (username, password). Fields filled in above take precedence.",
+        "type": "string"
+      },
+      "ffmpegPath": {
+        "title": "FFmpeg binary",
+        "description": "Leave blank for the bundled FFmpeg (or the system's, for VAAPI).",
+        "type": "string"
+      },
+      "vaapiDevice": {
+        "title": "VAAPI render device",
+        "type": "string",
+        "placeholder": "/dev/dri/renderD128"
+      },
+      "tunnelPort": {
+        "title": "Local tunnel port (127.0.0.1 only; 0 = automatic)",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 65535
+      },
+      "snapshotMaxAge": {
+        "title": "Snapshot cache age before refresh (s)",
+        "type": "integer",
+        "default": 30,
+        "minimum": 5
+      },
+      "snapshotRefreshInterval": {
+        "title": "Background snapshot refresh interval (s, 0 = off)",
+        "type": "integer",
+        "default": 300,
+        "minimum": 0
+      },
+      "debugTunnel": {
+        "title": "Log the tunnel's protocol messages (secrets are hidden)",
+        "type": "boolean",
+        "default": false
+      },
+      "debugFfmpeg": {
+        "title": "Log all FFmpeg output",
+        "type": "boolean",
+        "default": false
+      }
+    }
+  },
+  "layout": [
+    "name",
+    "serial",
+    "profile",
+    "username",
+    { "key": "password", "type": "password" },
+    {
+      "type": "fieldset",
+      "title": "InstaOn client identity",
+      "condition": { "functionBody": "return !model.profile || model.profile === 'instaon';" },
+      "items": [
+        "clientUsername",
+        { "key": "clientUserkey", "type": "password" }
+      ]
+    },
+    {
+      "key": "cameras",
+      "type": "array",
+      "orderable": false,
+      "buttonText": "Add camera",
+      "items": ["cameras[].name", "cameras[].channel", "cameras[].source"]
+    },
+    "encoder",
+    "hdLive",
+    "maxBitrate",
+    {
+      "type": "fieldset",
+      "title": "Advanced",
+      "expandable": true,
+      "items": [
+        "mode", "secretsDir", "ffmpegPath", "vaapiDevice", "tunnelPort",
+        "minBitrate", "hdMinBitrate", "hdMinWidth",
+        "snapshotMaxAge", "snapshotRefreshInterval",
+        "debugTunnel", "debugFfmpeg"
+      ]
+    }
+  ]
+}
