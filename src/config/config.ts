@@ -25,8 +25,6 @@ export interface PluginConfig {
   /** InstaOn client identity, supplied by the user. */
   clientUsername: string;
   clientUserkey: string;
-  /** Optional folder with instaon-client.json and rtsp-auth.json, for blank credential fields. */
-  secretsDir: string;
   ffmpegPath: string;
   encoder: Encoder;
   vaapiDevice: string;
@@ -46,7 +44,8 @@ export interface PluginConfig {
   retired: string[];
 }
 
-const RETIRED = ['pythonPath', 'tunnelScript', 'recycleHours'];
+/** Settings from homebridge-instaon that this plugin doesn't read (credentials now live in the settings). */
+const RETIRED = ['pythonPath', 'tunnelScript', 'recycleHours', 'secretsDir'];
 
 function expandHome(p: string): string {
   return p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p;
@@ -104,7 +103,6 @@ export function parseConfig(raw: PlatformConfig, bundledFfmpeg?: string): Plugin
     password: typeof raw.password === 'string' ? raw.password : '',
     clientUsername: str(raw.clientUsername),
     clientUserkey: str(raw.clientUserkey),
-    secretsDir: str(raw.secretsDir) ? expandHome(str(raw.secretsDir)) : '',
     ffmpegPath: resolveFfmpeg(str(raw.ffmpegPath), encoder, bundledFfmpeg),
     encoder,
     vaapiDevice: str(raw.vaapiDevice) || '/dev/dri/renderD128',

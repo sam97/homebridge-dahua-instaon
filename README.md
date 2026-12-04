@@ -63,9 +63,9 @@ A minimal config:
   ]
 }
 ```
-The credentials can also live in a folder of their own (`secretsDir`) instead of the config:
-`instaon-client.json` with `client_username` and `client_userkey`, and `rtsp-auth.json` with
-`username` and `password`. Fields filled in in the config take precedence.
+The login and keys live only in these settings (Homebridge's `config.json`). The settings UI
+shows them as password fields, but `config.json` itself is plain text, so please keep its file
+permissions and backups private, as for any camera plugin.
 
 ### Settings
 | Setting | Default | |

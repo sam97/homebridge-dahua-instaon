@@ -7,7 +7,11 @@
   "footerDisplay": "Running the plugin as a child bridge is recommended: it keeps the cameras apart from your other accessories.",
   "schema": {
     "type": "object",
-    "required": ["name", "serial", "cameras"],
+    "required": [
+      "name",
+      "serial",
+      "cameras"
+    ],
     "properties": {
       "name": {
         "title": "Name",
@@ -25,8 +29,18 @@
         "type": "string",
         "default": "instaon",
         "oneOf": [
-          { "title": "CP Plus / InstaOn", "enum": ["instaon"] },
-          { "title": "Dahua / Easy4ip (Imou, Intelbras Mibo)", "enum": ["easy4ip"] }
+          {
+            "title": "CP Plus / InstaOn",
+            "enum": [
+              "instaon"
+            ]
+          },
+          {
+            "title": "Dahua / Easy4ip (Imou, Intelbras Mibo)",
+            "enum": [
+              "easy4ip"
+            ]
+          }
         ]
       },
       "mode": {
@@ -34,9 +48,24 @@
         "type": "string",
         "default": "auto",
         "oneOf": [
-          { "title": "Automatic: direct, falling back to the cloud relay", "enum": ["auto"] },
-          { "title": "Direct only (hole punch)", "enum": ["direct"] },
-          { "title": "Cloud relay only", "enum": ["relay"] }
+          {
+            "title": "Automatic: direct, falling back to the cloud relay",
+            "enum": [
+              "auto"
+            ]
+          },
+          {
+            "title": "Direct only (hole punch)",
+            "enum": [
+              "direct"
+            ]
+          },
+          {
+            "title": "Cloud relay only",
+            "enum": [
+              "relay"
+            ]
+          }
         ]
       },
       "username": {
@@ -62,9 +91,15 @@
         "type": "array",
         "items": {
           "type": "object",
-          "required": ["name", "channel"],
+          "required": [
+            "name",
+            "channel"
+          ],
           "properties": {
-            "name": { "title": "Name", "type": "string" },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
             "channel": {
               "title": "DVR channel",
               "description": "Starting at 1. The InstaOn app counts from 0, so its channel 0 is channel 1 here.",
@@ -86,9 +121,24 @@
         "type": "string",
         "default": "libx264",
         "oneOf": [
-          { "title": "libx264 (software, works everywhere)", "enum": ["libx264"] },
-          { "title": "VAAPI (Intel/AMD hardware, uses the system's FFmpeg)", "enum": ["h264_vaapi"] },
-          { "title": "V4L2 M2M (Raspberry Pi hardware, experimental)", "enum": ["h264_v4l2m2m"] }
+          {
+            "title": "libx264 (software, works everywhere)",
+            "enum": [
+              "libx264"
+            ]
+          },
+          {
+            "title": "VAAPI (Intel/AMD hardware, uses the system's FFmpeg)",
+            "enum": [
+              "h264_vaapi"
+            ]
+          },
+          {
+            "title": "V4L2 M2M (Raspberry Pi hardware, experimental)",
+            "enum": [
+              "h264_v4l2m2m"
+            ]
+          }
         ]
       },
       "hdLive": {
@@ -125,11 +175,6 @@
         "default": 1280,
         "minimum": 320,
         "maximum": 1920
-      },
-      "secretsDir": {
-        "title": "Credentials folder (optional)",
-        "description": "Instead of the fields above: a folder with instaon-client.json (client_username, client_userkey) and rtsp-auth.json (username, password). Fields filled in above take precedence.",
-        "type": "string"
       },
       "ffmpegPath": {
         "title": "FFmpeg binary",
@@ -177,14 +222,22 @@
     "serial",
     "profile",
     "username",
-    { "key": "password", "type": "password" },
+    {
+      "key": "password",
+      "type": "password"
+    },
     {
       "type": "fieldset",
       "title": "InstaOn client identity",
-      "condition": { "functionBody": "return !model.profile || model.profile === 'instaon';" },
+      "condition": {
+        "functionBody": "return !model.profile || model.profile === 'instaon';"
+      },
       "items": [
         "clientUsername",
-        { "key": "clientUserkey", "type": "password" }
+        {
+          "key": "clientUserkey",
+          "type": "password"
+        }
       ]
     },
     {
@@ -192,7 +245,11 @@
       "type": "array",
       "orderable": false,
       "buttonText": "Add camera",
-      "items": ["cameras[].name", "cameras[].channel", "cameras[].source"]
+      "items": [
+        "cameras[].name",
+        "cameras[].channel",
+        "cameras[].source"
+      ]
     },
     "encoder",
     "hdLive",
@@ -202,10 +259,17 @@
       "title": "Advanced",
       "expandable": true,
       "items": [
-        "mode", "secretsDir", "ffmpegPath", "vaapiDevice", "tunnelPort",
-        "minBitrate", "hdMinBitrate", "hdMinWidth",
-        "snapshotMaxAge", "snapshotRefreshInterval",
-        "debugTunnel", "debugFfmpeg"
+        "mode",
+        "ffmpegPath",
+        "vaapiDevice",
+        "tunnelPort",
+        "minBitrate",
+        "hdMinBitrate",
+        "hdMinWidth",
+        "snapshotMaxAge",
+        "snapshotRefreshInterval",
+        "debugTunnel",
+        "debugFfmpeg"
       ]
     }
   ]

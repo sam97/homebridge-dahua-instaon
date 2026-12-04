@@ -10,7 +10,7 @@ import { DvrSource, UrlSource, type StreamSource } from './camera/source.js';
 import type { CameraConfig, PluginConfig } from './config/config.js';
 import { parseConfig, usesDvr } from './config/config.js';
 import type { Credentials } from './config/credentials.js';
-import { loadCredentials, missingCredentials } from './config/credentials.js';
+import { credentialsOf, missingCredentials } from './config/credentials.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { TunnelLease } from './tunnel/lease.js';
 import { LibraryTunnel } from './tunnel/tunnel.js';
@@ -110,24 +110,18 @@ export class DvrPlatform implements DynamicPlatformPlugin {
       problems.push(`ffmpegPath not found: ${c.ffmpegPath}`);
     }
 
-    let credentials: Credentials | undefined;
-    try {
-      credentials = loadCredentials(c);
-    } catch (err) {
-      problems.push((err as Error).message);
-    }
+    const credentials = credentialsOf(c);
     if (usesDvr(c)) {
       if (!/^\w{8,}$/.test(c.serial)) {
         problems.push('"serial" is missing or invalid');
       }
-      if (credentials) {
-        for (const m of missingCredentials(c, credentials)) {
-          problems.push(`${m} ${c.secretsDir ? `is missing (in the settings, and in ${c.secretsDir})` : 'is missing'}`);
-        }
+      for (const m of missingCredentials(c, credentials)) {
+        problems.push(`${m} is missing: please enter it in the plugin's settings` +
+          (c.retired.includes('secretsDir') ? ' (the secretsDir folder is no longer read)' : ''));
       }
     }
 
-    if (problems.length || !credentials) {
+    if (problems.length) {
       for (const p of problems) {
         this.log.error(`Configuration problem: ${p}`);
       }

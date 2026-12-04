@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { test } from 'node:test';
 
 import type { PlatformConfig } from 'homebridge';
 
 import { parseConfig, resolveFfmpeg, usesDvr } from '../../src/config/config.js';
-import { loadCredentials, missingCredentials } from '../../src/config/credentials.js';
+import { credentialsOf, missingCredentials } from '../../src/config/credentials.js';
 
 const raw = (o: Record<string, unknown>) => ({ platform: 'InstaOnDVR', ...o }) as PlatformConfig;
 
@@ -41,8 +40,7 @@ test("homebridge-instaon's settings still parse; the retired ones are listed", (
     cameras: [{ name: 'Gate', channel: 2 }],
   }));
   assert.equal(c.encoder, 'h264_vaapi');
-  assert.ok(path.isAbsolute(c.secretsDir) && c.secretsDir.endsWith('/instaon/secrets'));
-  assert.deepEqual(c.retired, ['pythonPath', 'tunnelScript', 'recycleHours']);
+  assert.deepEqual(c.retired, ['pythonPath', 'tunnelScript', 'recycleHours', 'secretsDir']);
 });
 
 test('a camera with a source URL does not need the DVR', () => {
@@ -61,35 +59,20 @@ test('FFmpeg: configured, else the system one for VAAPI, else the bundled one', 
 
 // ------------------------------------------------------------------ credentials
 
-const files = (map: Record<string, unknown>) => (file: string) => {
-  const name = path.basename(file);
-  if (!(name in map)) {
-    throw Object.assign(new Error('missing'), { code: 'ENOENT' });
-  }
-  return typeof map[name] === 'string' ? (map[name] as string) : JSON.stringify(map[name]);
-};
-
-test('credentials come from the settings first, then the credentials folder', () => {
-  const c = parseConfig(raw({ secretsDir: '/s', username: 'viewer', cameras: [{ name: 'A', channel: 1 }] }));
-  const creds = loadCredentials(c, files({
-    'instaon-client.json': { client_username: 'cu', client_userkey: 'ck' },
-    'rtsp-auth.json': { username: 'admin', password: 'pw' },
+test('credentials come only from the settings', () => {
+  const c = parseConfig(raw({
+    username: 'admin', password: 'pw', clientUsername: 'cu', clientUserkey: 'ck', cameras: [{ name: 'A', channel: 1 }],
   }));
-  assert.deepEqual(creds, { username: 'viewer', password: 'pw', clientUsername: 'cu', clientUserkey: 'ck' });
+  const creds = credentialsOf(c);
+  assert.deepEqual(creds, { username: 'admin', password: 'pw', clientUsername: 'cu', clientUserkey: 'ck' });
   assert.deepEqual(missingCredentials(c, creds), []);
 });
 
 test('missing credentials are named, never shown', () => {
-  const c = parseConfig(raw({ secretsDir: '/s', password: 'secret', cameras: [{ name: 'A', channel: 1 }] }));
-  const creds = loadCredentials(c, files({}));
-  const missing = missingCredentials(c, creds);
+  const c = parseConfig(raw({ password: 'secret', cameras: [{ name: 'A', channel: 1 }] }));
+  const missing = missingCredentials(c, credentialsOf(c));
   assert.deepEqual(missing, ['the DVR login (username and password)', 'the InstaOn client username and key']);
   assert.ok(!missing.join(' ').includes('secret'));
   const easy = parseConfig(raw({ profile: 'easy4ip', username: 'u', password: 'p', cameras: [] }));
-  assert.deepEqual(missingCredentials(easy, loadCredentials(easy)), [], 'easy4ip needs no client key');
-});
-
-test('a broken credentials file is reported', () => {
-  const c = parseConfig(raw({ secretsDir: '/s', cameras: [] }));
-  assert.throws(() => loadCredentials(c, files({ 'rtsp-auth.json': '{ not json' })), /could not read \/s\/rtsp-auth.json/);
+  assert.deepEqual(missingCredentials(easy, credentialsOf(easy)), [], 'easy4ip needs no client key');
 });
