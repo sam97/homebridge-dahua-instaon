@@ -8,6 +8,8 @@ export type Profile = 'instaon' | 'easy4ip';
 export type Mode = 'auto' | 'direct' | 'relay';
 /** 'all': every camera the DVR has, found at startup. 'pick': only the `cameras` list. */
 export type CameraMode = 'all' | 'pick';
+/** How live-view sound is encoded for HomeKit: 'auto' picks what the FFmpeg in use can do. */
+export type AudioCodecChoice = 'auto' | 'aac-eld' | 'opus';
 
 export interface CameraConfig {
   name: string;
@@ -37,6 +39,11 @@ export interface PluginConfig {
   hdLive: boolean;
   hdMinWidth: number;
   hdMinBitrate: number;
+  /** Send the cameras' sound in live view. */
+  audio: boolean;
+  audioCodec: AudioCodecChoice;
+  /** Fixed boost in dB (0-30) for quiet microphones. */
+  audioGain: number;
   snapshotMaxAge: number;
   snapshotRefreshInterval: number;
   debugTunnel: boolean;
@@ -116,6 +123,9 @@ export function parseConfig(raw: PlatformConfig, bundledFfmpeg?: string): Plugin
     hdLive: raw.hdLive !== false,
     hdMinWidth: num(raw.hdMinWidth, 1280, 320, 1920),
     hdMinBitrate: num(raw.hdMinBitrate, 1500, 0, 8000),
+    audio: raw.audio === true,
+    audioCodec: oneOf<AudioCodecChoice>(raw.audioCodec, ['auto', 'aac-eld', 'opus'], 'auto'),
+    audioGain: num(raw.audioGain, 0, 0, 30),
     snapshotMaxAge: num(raw.snapshotMaxAge, 30, 5, 3600),
     snapshotRefreshInterval: num(raw.snapshotRefreshInterval, 300, 0, 86400),
     debugTunnel: Boolean(raw.debugTunnel),

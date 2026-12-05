@@ -12,6 +12,12 @@
   goes only when the DVR reports its channel switched off. Analog DVRs get the channels that give a
   picture. Configs that list cameras keep exactly those (**Only the cameras I pick**).
 - **Snapshot refreshes are spread out** across cameras instead of all at once.
+- **Sound in live view** (off by default): each camera's microphone in the Home app, as AAC-ELD
+  where FFmpeg has libfdk_aac (the bundled build) or else Opus (most system builds, including the
+  one used for VAAPI). A stream without audio is noticed once and live view carries on without
+  sound. Settings: `audio`, and under Advanced `audioCodec` and `audioGain` (a boost for quiet
+  microphones). **Connect** marks the cameras whose stream has sound, and names those without when
+  sound is on.
 
 ## 0.1.0 (2026-12-05)
 

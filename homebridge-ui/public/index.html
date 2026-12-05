@@ -69,6 +69,7 @@
         by hand, by its channel number on the DVR (starting at 1).
       </div>
       <div id="list"></div>
+      <div id="sound-note" class="small mt-2"></div>
       <details id="unused-box" class="mt-2">
         <summary class="small">Channels without a camera</summary>
         <div id="unused" class="mt-2"></div>
@@ -83,6 +84,14 @@
       <label class="form-check-label" for="hdLive">Use the main stream for full-screen live views</label>
     </div>
     <div class="form-text small text-muted">Sharper picture when a camera fills the screen, at the cost of more CPU.</div>
+    <div class="form-check mt-2">
+      <input class="form-check-input" type="checkbox" id="audio">
+      <label class="form-check-label" for="audio">Sound in live view</label>
+    </div>
+    <div class="form-text small text-muted">
+      Sends each camera's microphone to the Home app. The DVR must have audio turned on for both the
+      main and sub streams. Cameras without a microphone simply stay silent.
+    </div>
   </div>
 
   <details class="card card-body mb-3">
@@ -103,6 +112,19 @@
       <div class="col-sm-6 mb-2">
         <label class="form-label" for="maxBitrate">Max live bitrate (kbps)</label>
         <input id="maxBitrate" type="number" class="form-control" min="100" max="8000" step="1" placeholder="2500">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="audioCodec">Sound codec</label>
+        <select id="audioCodec" class="form-select form-control">
+          <option value="auto">Automatic (AAC-ELD if FFmpeg can, else Opus)</option>
+          <option value="aac-eld">AAC-ELD (needs libfdk_aac)</option>
+          <option value="opus">Opus</option>
+        </select>
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="audioGain">Sound boost (dB)</label>
+        <input id="audioGain" type="number" class="form-control" min="0" max="30" step="1" placeholder="0">
+        <div class="form-text small text-muted">For quiet microphones. Raising the mic level on the DVR is better, where it can be set.</div>
       </div>
       <div class="col-sm-6 mb-2">
         <label class="form-label" for="mode">Connection</label>
@@ -154,6 +176,7 @@
   .cam .nothumb { display: flex; align-items: center; justify-content: center; font-size: 0.7rem; text-align: center; }
   .cam .ch { width: 4.5rem; flex: none; }
   .cam .nm { flex: 1 1 10rem; min-width: 8rem; }
+  .cam .snd { flex: none; cursor: help; }
   .cam .src { flex: 1 1 100%; margin-left: calc(1.5rem + 128px + 1.2rem); }
   .cam .src input { max-width: 30rem; }
   .is-invalid { border-color: #dc3545 !important; }
@@ -170,9 +193,9 @@
     };
     const TEXT = ['serial', 'username', 'clientUsername', 'name', 'ffmpegPath', 'vaapiDevice'];
     const SECRET = ['password', 'clientUserkey'];
-    const SELECT = ['profile', 'mode', 'encoder'];
-    const NUMBER = { maxBitrate: [100, 8000], snapshotMaxAge: [5, 3600], snapshotRefreshInterval: [0, 86400], tunnelPort: [0, 65535] };
-    const BOOL = ['hdLive', 'debugTunnel', 'debugFfmpeg'];
+    const SELECT = ['profile', 'mode', 'encoder', 'audioCodec'];
+    const NUMBER = { maxBitrate: [100, 8000], audioGain: [0, 30], snapshotMaxAge: [5, 3600], snapshotRefreshInterval: [0, 86400], tunnelPort: [0, 65535] };
+    const BOOL = ['hdLive', 'audio', 'debugTunnel', 'debugFfmpeg'];
 
     // The plugin's block as saved (or a new one); keys this page doesn't manage are kept as they are.
     const blocks = await homebridge.getPluginConfig();
@@ -193,8 +216,10 @@
     $('profile').value = block.profile ?? 'instaon';
     $('mode').value = block.mode ?? 'auto';
     $('encoder').value = block.encoder ?? 'libx264';
+    $('audioCodec').value = block.audioCodec ?? 'auto';
     for (const k of Object.keys(NUMBER)) $(k).value = block[k] ?? '';
     $('hdLive').checked = block.hdLive !== false;
+    $('audio').checked = block.audio === true;
     $('debugTunnel').checked = Boolean(block.debugTunnel);
     $('debugFfmpeg').checked = Boolean(block.debugFfmpeg);
     const initialMode = block.cameraMode ?? (rows.length ? 'pick' : 'all');
@@ -212,7 +237,7 @@
       for (const k of SELECT) set(k, $(k).value);
       for (const k of Object.keys(NUMBER)) set(k, $(k).value === '' ? undefined : Number($(k).value));
       block.hdLive = $('hdLive').checked;
-      for (const k of ['debugTunnel', 'debugFfmpeg']) set(k, $(k).checked || undefined);
+      for (const k of ['audio', 'debugTunnel', 'debugFfmpeg']) set(k, $(k).checked || undefined);
       block.cameraMode = cameraMode();
       if (cameraMode() === 'pick') {
         block.cameras = rows.filter((r) => r.checked).map((r) => ({
@@ -277,6 +302,7 @@
       $('cameras-summary').textContent = cameraMode() === 'all'
         ? '(all on the DVR)'
         : `(${rows.filter((r) => r.checked).length} picked)`;
+      soundNote();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => homebridge.updatePluginConfig(blocks), 150);
     }
@@ -327,6 +353,9 @@
       } else {
         parts.push(el('span', { className: 'nm small', textContent: r.name }));
       }
+      if (r.sound) {
+        parts.push(el('span', { className: 'snd', textContent: '🔊', title: `Sound: ${r.sound}` }));
+      }
       if (pick && !r.found) {
         const remove = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm', textContent: 'Remove' });
         remove.addEventListener('click', () => { rows = rows.filter((x) => x !== r); renderCameras(); sync(); });
@@ -362,13 +391,25 @@
       for (const c of result.channels) {
         const row = rows.find((r) => r.channel === c.channel && !r.source.trim());
         if (row) {
-          Object.assign(row, { found: true, enabled: c.enabled, thumbnail: c.thumbnail, thumbnailError: c.thumbnailError });
+          Object.assign(row, { found: true, enabled: c.enabled, thumbnail: c.thumbnail, thumbnailError: c.thumbnailError, sound: c.sound });
           if (!row.name.trim()) row.name = c.name;
         } else {
           rows.push({ channel: c.channel, name: c.name, source: '', found: true, enabled: c.enabled,
-            thumbnail: c.thumbnail, thumbnailError: c.thumbnailError, checked: fresh && c.enabled !== false });
+            thumbnail: c.thumbnail, thumbnailError: c.thumbnailError, sound: c.sound, checked: fresh && c.enabled !== false });
         }
       }
+    }
+
+    // With sound on: which of the cameras in use have no audio track (only known after Connect).
+    function soundNote() {
+      const shown = cameraMode() === 'pick'
+        ? rows.filter((r) => r.checked && r.found)
+        : (lastResult?.channels ?? []).filter((c) => c.enabled !== false);
+      const silent = shown.filter((c) => c.sound === null).map((c) => c.name || `Channel ${c.channel}`);
+      $('sound-note').textContent = $('audio').checked && silent.length
+        ? `⚠ No sound on ${silent.join(', ')}: turn on audio for ${silent.length > 1 ? 'those channels' : 'that channel'} ` +
+          "in the DVR's encode settings (main and sub stream), if the camera has a microphone."
+        : '';
     }
 
     $('add').addEventListener('click', () => {

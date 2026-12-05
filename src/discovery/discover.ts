@@ -1,4 +1,4 @@
-import { captureKeyframe, openTunnel, type Tunnel, type TunnelOptions } from 'dahua-instaon-p2p';
+import { captureKeyframe, openTunnel, type AudioTrack, type Tunnel, type TunnelOptions } from 'dahua-instaon-p2p';
 
 import type { PluginConfig } from '../config/config.js';
 import { credentialsOf, missingCredentials } from '../config/credentials.js';
@@ -11,6 +11,20 @@ export interface DiscoveredChannel extends ChannelInfo {
   thumbnail?: string;
   /** Why there is no thumbnail. */
   thumbnailError?: string;
+  /** The sub stream's sound, e.g. "G.711 µ-law, 8 kHz"; null when it has none; absent when unknown. */
+  sound?: string | null;
+}
+
+const CODEC_NAMES: Record<string, string> = {
+  pcmu: 'G.711 µ-law', pcma: 'G.711 A-law', aac: 'AAC', g726: 'G.726', l16: 'PCM', opus: 'Opus',
+};
+
+/** "G.711 µ-law, 8 kHz" for the settings page. */
+export function describeSound(track: AudioTrack | null | undefined): string | null {
+  if (!track) {
+    return null;
+  }
+  return `${CODEC_NAMES[track.codec] ?? track.encoding}, ${track.sampleRate / 1000} kHz`;
 }
 
 export interface DiscoveryResult {
@@ -84,9 +98,10 @@ export async function discoverCameras(config: PluginConfig, o: DiscoverOptions =
       const toJpeg = o.toJpeg ?? keyframeToJpeg;
       await eachLimited(channels.filter((c) => c.enabled !== false), THUMBNAILS_AT_ONCE, async (c) => {
         try {
-          const { frame } = await capture(tunnel, {
+          const { frame, audio } = await capture(tunnel, {
             user: login.username, pass: login.password, channel: c.channel, subtype: 1, timeoutMs: 8000,
           });
+          c.sound = describeSound(audio);
           c.thumbnail = `data:image/jpeg;base64,${(await toJpeg(frame, config.ffmpegPath)).toString('base64')}`;
         } catch (err) {
           c.thumbnailError = (err as Error).message;

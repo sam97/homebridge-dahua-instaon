@@ -19,6 +19,7 @@ import type {
 
 import type { Encoder, PluginConfig } from '../config/config.js';
 import type { TunnelLease } from '../tunnel/lease.js';
+import { audioOutputArgs, missingAudio, type LiveAudioCodec } from './audio.js';
 import { onLines, redact, terminate } from './process.js';
 import { JpegSplitter, type SnapshotCache } from './snapshot.js';
 import type { StreamSource } from './source.js';
@@ -78,6 +79,9 @@ interface PendingSession {
   videoPort: number;
   srtp: string;
   ssrc: number;
+  audioPort: number;
+  audioSrtp: string;
+  audioSsrc: number;
   socket: dgram.Socket;
 }
 
@@ -103,6 +107,8 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
   private readonly hap: HAP;
   private readonly pending = new Map<string, PendingSession>();
   private readonly sessions = new Map<string, ActiveSession>();
+  /** Streams (0 main, 1 sub) found to have no audio track; live view skips sound for them. */
+  private readonly silentStreams = new Set<number>();
 
   constructor(
     api: API,
@@ -112,6 +118,8 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
     private readonly source: StreamSource,
     private readonly lease: TunnelLease,
     private readonly snapshots: SnapshotCache,
+    /** The codec for live-view sound, or null for none (sound off, or FFmpeg can't encode it). */
+    private readonly liveAudio: LiveAudioCodec | null = null,
   ) {
     this.hap = api.hap;
   }
@@ -130,11 +138,16 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
           levels: [hap.H264Level.LEVEL3_1, hap.H264Level.LEVEL3_2, hap.H264Level.LEVEL4_0],
         },
       },
-      // iOS rejects a camera whose audio configuration lists no codec ("No Response"), so
-      // AAC-ELD is declared even though no audio is sent yet (G.711 -> AAC-ELD can come later).
+      // iOS rejects a camera whose audio configuration lists no codec ("No Response"), so with
+      // sound off AAC-ELD is still declared, and nothing is sent.
       audio: {
         twoWayAudio: false,
-        codecs: [{ type: hap.AudioStreamingCodecType.AAC_ELD, samplerate: hap.AudioStreamingSamplerate.KHZ_16 }],
+        codecs: [this.liveAudio === 'opus'
+          ? {
+            type: hap.AudioStreamingCodecType.OPUS,
+            samplerate: [hap.AudioStreamingSamplerate.KHZ_16, hap.AudioStreamingSamplerate.KHZ_24],
+          }
+          : { type: hap.AudioStreamingCodecType.AAC_ELD, samplerate: hap.AudioStreamingSamplerate.KHZ_16 }],
       },
     };
   }
@@ -154,11 +167,15 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
     socket.on('error', (err) => this.log.debug(`[${this.label}] return socket: ${err.message}`));
     socket.bind(0, () => {
       const ssrc = this.hap.CameraController.generateSynchronisationSource();
+      const audioSsrc = this.hap.CameraController.generateSynchronisationSource();
       this.pending.set(request.sessionID, {
         address: request.targetAddress,
         videoPort: request.video.port,
         srtp: Buffer.concat([request.video.srtp_key, request.video.srtp_salt]).toString('base64'),
         ssrc,
+        audioPort: request.audio.port,
+        audioSrtp: Buffer.concat([request.audio.srtp_key, request.audio.srtp_salt]).toString('base64'),
+        audioSsrc,
         socket,
       });
       const port = socket.address().port;
@@ -169,10 +186,10 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
           srtp_key: request.video.srtp_key,
           srtp_salt: request.video.srtp_salt,
         },
-        // Audio is declared but never sent; its RTCP lands on the same return socket.
+        // The viewer's RTCP for audio lands on the same return socket as for video.
         audio: {
           port,
-          ssrc: this.hap.CameraController.generateSynchronisationSource(),
+          ssrc: audioSsrc,
           srtp_key: request.audio.srtp_key,
           srtp_salt: request.audio.srtp_salt,
         },
@@ -251,15 +268,15 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
     this.pending.delete(id);
 
     const plan = this.planStream(request);
-    const args = this.ffmpegArgs(request, pending, plan);
     const v = request.video;
+    const stream = plan.hd ? 0 : 1;
+    const withSound = this.liveAudio !== null && !this.silentStreams.has(stream);
     this.log.info(`[${this.label}] starting live view: requested ${v.width}x${v.height}@${v.fps} ${v.max_bit_rate}kbps, ` +
-      `sending ${plan.width}x${plan.height} ${plan.bitrate}kbps from the ${plan.hd ? 'main' : 'sub'} stream via ${this.config.encoder}`);
-    this.log.debug(`[${this.label}] ffmpeg ${redact(args.join(' '))}`);
+      `sending ${plan.width}x${plan.height} ${plan.bitrate}kbps from the ${plan.hd ? 'main' : 'sub'} stream via ${this.config.encoder}` +
+      (withSound ? `, with sound (${this.liveAudio === 'opus' ? 'Opus' : 'AAC-ELD'})` : ''));
 
-    const ffmpeg = spawn(this.config.ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const session: ActiveSession = {
-      ffmpeg,
+      ffmpeg: undefined as unknown as ChildProcess,
       socket: pending.socket,
       release,
       lastRtcp: Date.now(),
@@ -275,45 +292,61 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
     pending.socket.on('message', () => {
       session.lastRtcp = Date.now();
     });
-
-    let streaming = false;
     const splitter = new JpegSplitter((jpeg) => this.snapshots.update(jpeg));
-    ffmpeg.stdout.on('data', (chunk: Buffer) => splitter.push(chunk));
 
-    const recent: string[] = [];
-    let statLines = 0;
-    onLines(ffmpeg.stderr, (raw) => {
-      const line = redact(raw);
-      if (line.startsWith('frame=')) {
-        if (!streaming && !/^frame=\s*0\s/.test(line)) {
-          streaming = true;
-          this.log.info(`[${this.label}] live view streaming`);
-        }
-        if (this.config.debugFfmpeg && ++statLines % 5 === 1) {
-          this.log.info(`[${this.label}] ${line.trim()}`);
-        }
-        return;
-      }
-      recent.push(line);
-      if (recent.length > 10) {
-        recent.shift();
-      }
-      if (this.config.debugFfmpeg) {
-        this.log.info(`[${this.label}] ffmpeg: ${line}`);
-      } else {
-        this.log.debug(`[${this.label}] ffmpeg: ${line}`);
-      }
-    });
+    const launch = (sound: boolean) => {
+      const args = this.ffmpegArgs(request, pending, plan, sound);
+      this.log.debug(`[${this.label}] ffmpeg ${redact(args.join(' '))}`);
+      const ffmpeg = spawn(this.config.ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      session.ffmpeg = ffmpeg;
 
-    ffmpeg.on('error', (err) => this.log.error(`[${this.label}] ffmpeg failed to start (${this.config.ffmpegPath}): ${err.message}`));
-    ffmpeg.on('exit', (code, signal) => {
-      if (session.stopping) {
-        return;
-      }
-      this.log.warn(`[${this.label}] live ffmpeg exited unexpectedly (code ${code}, signal ${signal})` +
-        (recent.length ? `: ${recent.slice(-3).join(' | ')}` : ''));
-      this.forceStop(id);
-    });
+      let streaming = false;
+      ffmpeg.stdout.on('data', (chunk: Buffer) => splitter.push(chunk));
+
+      const recent: string[] = [];
+      let statLines = 0;
+      onLines(ffmpeg.stderr, (raw) => {
+        const line = redact(raw);
+        if (line.startsWith('frame=')) {
+          if (!streaming && !/^frame=\s*0\s/.test(line)) {
+            streaming = true;
+            this.log.info(`[${this.label}] live view streaming`);
+          }
+          if (this.config.debugFfmpeg && ++statLines % 5 === 1) {
+            this.log.info(`[${this.label}] ${line.trim()}`);
+          }
+          return;
+        }
+        recent.push(line);
+        if (recent.length > 10) {
+          recent.shift();
+        }
+        if (this.config.debugFfmpeg) {
+          this.log.info(`[${this.label}] ffmpeg: ${line}`);
+        } else {
+          this.log.debug(`[${this.label}] ffmpeg: ${line}`);
+        }
+      });
+
+      ffmpeg.on('error', (err) => this.log.error(`[${this.label}] ffmpeg failed to start (${this.config.ffmpegPath}): ${err.message}`));
+      ffmpeg.on('exit', (code, signal) => {
+        if (session.stopping || session.ffmpeg !== ffmpeg) {
+          return;
+        }
+        if (sound && missingAudio(recent)) {
+          // Learnt once per stream; the viewer still gets the picture, just later by a moment.
+          this.silentStreams.add(stream);
+          this.log.info(`[${this.label}] the ${plan.hd ? 'main' : 'sub'} stream has no sound, so live view continues without it ` +
+            '(turn on audio for this channel in the DVR\'s encode settings, main and sub stream, then restart Homebridge)');
+          launch(false);
+          return;
+        }
+        this.log.warn(`[${this.label}] live ffmpeg exited unexpectedly (code ${code}, signal ${signal})` +
+          (recent.length ? `: ${recent.slice(-3).join(' | ')}` : ''));
+        this.forceStop(id);
+      });
+    };
+    launch(withSound);
   }
 
   private forceStop(id: string): void {
@@ -366,7 +399,7 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
     return { hd, width, height, bitrate };
   }
 
-  private ffmpegArgs(request: StartStreamRequest, pending: PendingSession, plan: StreamPlan): string[] {
+  private ffmpegArgs(request: StartStreamRequest, pending: PendingSession, plan: StreamPlan, sound: boolean): string[] {
     const v = request.video;
     const { width, height, bitrate } = plan;
 
@@ -414,6 +447,14 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
       '-f', 'image2pipe', 'pipe:1',
     ];
 
-    return [...input, ...live, ...snapshot];
+    const a = request.audio;
+    const audio = sound && this.liveAudio
+      ? audioOutputArgs(this.liveAudio,
+        { sampleRateKhz: a.sample_rate, packetTimeMs: a.packet_time, maxBitrateKbps: a.max_bit_rate, payloadType: a.pt },
+        { address: pending.address, port: pending.audioPort, ssrc: pending.audioSsrc, srtp: pending.audioSrtp },
+        this.config.audioGain)
+      : [];
+
+    return [...input, ...live, ...snapshot, ...audio];
   }
 }

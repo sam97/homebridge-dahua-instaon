@@ -5,6 +5,7 @@ import { captureKeyframe } from 'dahua-instaon-p2p';
 import bundledFfmpeg from 'ffmpeg-for-homebridge';
 import type { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig } from 'homebridge';
 
+import { chooseAudioCodec, probeAudioEncoders, type LiveAudioCodec } from './camera/audio.js';
 import { CameraStreamingDelegate } from './camera/streamingDelegate.js';
 import { SnapshotCache } from './camera/snapshot.js';
 import { DvrSource, UrlSource, type StreamSource } from './camera/source.js';
@@ -40,6 +41,8 @@ export class DvrPlatform implements DynamicPlatformPlugin {
   private readonly runtimes = new Map<string, CameraRuntime>();
   private tunnel?: LibraryTunnel;
   private stopping = false;
+  /** The codec for live-view sound, decided once at startup (null: no sound). */
+  private liveAudio: LiveAudioCodec | null = null;
 
   constructor(
     private readonly log: Logging,
@@ -67,6 +70,16 @@ export class DvrPlatform implements DynamicPlatformPlugin {
       this.log.info(`These settings are no longer used and can be removed: ${this.config.retired.join(', ')}`);
     }
     this.log.debug(`Using FFmpeg at ${this.config.ffmpegPath} with ${this.config.encoder}`);
+    if (this.config.audio) {
+      const choice = chooseAudioCodec(this.config.audioCodec, await probeAudioEncoders(this.config.ffmpegPath));
+      this.liveAudio = choice.codec;
+      if (choice.note) {
+        this.log.warn(`Sound in live view: ${choice.note}.`);
+      }
+      if (choice.codec) {
+        this.log.info(`Sound in live view is on (${choice.codec === 'opus' ? 'Opus' : 'AAC-ELD'}).`);
+      }
+    }
 
     if (usesDvr(this.config)) {
       this.tunnel = new LibraryTunnel(this.log, 'DVR', {
@@ -236,7 +249,7 @@ export class DvrPlatform implements DynamicPlatformPlugin {
     // Per camera: live view and snapshot grabs take turns.
     const lease = new TunnelLease();
     const snapshots = new SnapshotCache(this.log, label, this.config, source, lease, stagger);
-    const delegate = new CameraStreamingDelegate(this.api, this.log, label, this.config, source, lease, snapshots);
+    const delegate = new CameraStreamingDelegate(this.api, this.log, label, this.config, source, lease, snapshots, this.liveAudio);
 
     const controller = new this.api.hap.CameraController({
       cameraStreamCount: 1, // one live view per camera (it shares the lease with snapshots)

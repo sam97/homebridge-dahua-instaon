@@ -23,6 +23,8 @@ view, **H.265 (HEVC) cameras included**: the plugin converts them to the H.264 t
   come from the live view at no extra cost.
 - **Live view** from the sub stream for small views and the main stream (up to 1080p) for full
   screen.
+- **Sound in live view** (optional): the cameras' microphones in the Home app, as AAC-ELD with the
+  bundled FFmpeg or Opus with most system builds.
 - **Hardware encoding** with VAAPI (Intel/AMD) or V4L2 (Raspberry Pi, experimental), or software
   libx264.
 - **Your own sources:** any camera can use an RTSP or HTTP URL instead of the DVR, for example from
@@ -77,6 +79,9 @@ permissions and backups private, as for any camera plugin.
 | `mode` | `auto` | `auto` (direct, falling back to the relay), `direct` or `relay`. |
 | `encoder` | `libx264` | `libx264`, `h264_vaapi` or `h264_v4l2m2m`. |
 | `hdLive` | `true` | Decode the main stream for full-screen views. Please turn it off on a Raspberry Pi. |
+| `audio` | `false` | Sound in live view. The DVR must have audio on for both the main and sub streams. |
+| `audioCodec` | `auto` | `auto` (AAC-ELD if the FFmpeg in use has libfdk_aac, else Opus), `aac-eld` or `opus`. |
+| `audioGain` | `0` | Boost for quiet microphones, in dB (0 to 30). |
 | `maxBitrate` | `2500` | Highest live bitrate sent to HomeKit (kbps). |
 | `cameras[].source` | | With `pick`: an RTSP or HTTP URL to use for this camera instead of the DVR. |
 | `tunnelPort` | `0` | The tunnel's local port on 127.0.0.1 (0 = automatic). It is never exposed on your network. |
@@ -97,6 +102,10 @@ permissions and backups private, as for any camera plugin.
 - **The DVR seems busy or slow to connect after restarts:** the DVR allows only a few P2P sessions
   and keeps a dropped one for up to ~90 s. Restarting Homebridge several times in a row can lock it
   out for a minute or two; please wait, and the plugin reconnects by itself.
+- **No sound in live view:** turn on `audio`, then check that the DVR sends audio on both the main
+  and sub streams of that channel (its encode settings), and restart Homebridge. **Connect** shows a
+  🔊 next to each camera whose stream has sound. The log says which codec is used, and whether the
+  FFmpeg in use can encode it; the system FFmpeg used for VAAPI usually has Opus but not AAC-ELD.
 - **Live view stutters or stalls:** a saturated Wi-Fi link or uplink can starve the session.
   Please check the link before anything else.
 - **When opening an issue,** please include the report from

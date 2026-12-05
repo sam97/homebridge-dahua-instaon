@@ -166,6 +166,45 @@
         "type": "boolean",
         "default": true
       },
+      "audio": {
+        "title": "Sound in live view",
+        "description": "Sends each camera's microphone to the Home app. The DVR must have audio turned on for both the main and sub streams; cameras without a microphone stay silent.",
+        "type": "boolean",
+        "default": false
+      },
+      "audioCodec": {
+        "title": "Sound codec",
+        "type": "string",
+        "default": "auto",
+        "oneOf": [
+          {
+            "title": "Automatic (AAC-ELD if FFmpeg can, else Opus)",
+            "enum": [
+              "auto"
+            ]
+          },
+          {
+            "title": "AAC-ELD (needs FFmpeg with libfdk_aac, like the bundled one)",
+            "enum": [
+              "aac-eld"
+            ]
+          },
+          {
+            "title": "Opus",
+            "enum": [
+              "opus"
+            ]
+          }
+        ]
+      },
+      "audioGain": {
+        "title": "Sound boost (dB)",
+        "description": "For quiet microphones. Raising the mic level on the DVR is better, where it can be set.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 30,
+        "default": 0
+      },
       "maxBitrate": {
         "title": "Max live bitrate (kbps)",
         "type": "integer",
@@ -285,6 +324,7 @@
       ]
     },
     "hdLive",
+    "audio",
     {
       "type": "fieldset",
       "title": "Advanced",
@@ -294,6 +334,11 @@
         "vaapiDevice",
         {
           "key": "maxBitrate",
+          "type": "number"
+        },
+        "audioCodec",
+        {
+          "key": "audioGain",
           "type": "number"
         },
         "mode",

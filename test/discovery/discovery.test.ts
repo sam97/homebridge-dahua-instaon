@@ -88,7 +88,8 @@ test('discovery lists the channels, with thumbnails of those that have a camera,
       if (o.channel === 2) {
         throw new Error('no keyframe in time');
       }
-      return { frame: { codec: 'h265', data: Buffer.from([0, 0, 0, 1]), keyframe: true, timestamp: 0 }, bytes: 0, ms: 1 };
+      const audio = o.channel === 1 ? { codec: 'pcmu', encoding: 'PCMU', sampleRate: 8000, channels: 1 } : null;
+      return { frame: { codec: 'h265', data: Buffer.from([0, 0, 0, 1]), keyframe: true, timestamp: 0 }, bytes: 0, ms: 1, audio };
     }) as never,
     toJpeg: async () => Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
   });
@@ -98,6 +99,9 @@ test('discovery lists the channels, with thumbnails of those that have a camera,
   assert.deepEqual(captured.sort(), [1, 2], 'no thumbnail for the channel without a camera');
   assert.equal(result.channels[0].thumbnail, 'data:image/jpeg;base64,/9j/2Q==');
   assert.equal(result.channels[1].thumbnailError, 'no keyframe in time');
+  assert.equal(result.channels[0].sound, 'G.711 µ-law, 8 kHz');
+  assert.equal(result.channels[1].sound, undefined, 'unknown when the stream could not be opened');
+  assert.equal(result.channels[2].sound, undefined);
   assert.ok(state.ports.every((p) => p === 80));
   assert.equal(state.closed, 'discovery done');
   assert.deepEqual(state.opts?.client, { username: 'cu', userkey: 'ck' });
