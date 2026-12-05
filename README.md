@@ -34,8 +34,8 @@ view, **H.265 (HEVC) cameras included**: the plugin converts them to the H.264 t
 - For **CP Plus / InstaOn**: an InstaOn **client username and key**. The InstaOn cloud needs a client
   identity, which **you supply yourself**: this plugin doesn't include or distribute one.
   Dahua / Easy4ip devices need no client key.
-- FFmpeg: a build is installed with the plugin (`ffmpeg-for-homebridge`). If it isn't there (npm 11
-  holds back install scripts until you approve them), the plugin uses `ffmpeg` from the system. For
+- FFmpeg: a build is installed with the plugin (`ffmpeg-for-homebridge`). If it isn't there (for
+  example when npm is set not to run install scripts), the plugin uses `ffmpeg` from the system. For
   VAAPI, please install your system's FFmpeg (e.g. `apt install ffmpeg`), which the plugin then uses.
 
 ## Setup
