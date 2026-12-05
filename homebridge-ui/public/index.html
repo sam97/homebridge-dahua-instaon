@@ -38,7 +38,8 @@
       return node;
     };
 
-    homebridge.showSchemaForm();
+    // The Homebridge UI shows this page once it sends 'ready'.
+    homebridge.addEventListener('ready', () => homebridge.showSchemaForm());
 
     async function configBlocks() {
       const blocks = await homebridge.getPluginConfig();
