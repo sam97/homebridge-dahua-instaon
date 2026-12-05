@@ -2,7 +2,8 @@ import { captureKeyframe, openTunnel, type Tunnel, type TunnelOptions } from 'da
 
 import type { PluginConfig } from '../config/config.js';
 import { credentialsOf, missingCredentials } from '../config/credentials.js';
-import { dvrGet, parseChannels, parseTable, type ChannelInfo, type Connect, type Login } from './dvrHttp.js';
+import { readDvr, type ChannelInfo, type Connect, type Login } from './dvrHttp.js';
+import { explainConnectError } from './explain.js';
 import { keyframeToJpeg } from './thumbnail.js';
 
 export interface DiscoveredChannel extends ChannelInfo {
@@ -68,18 +69,15 @@ export async function discoverCameras(config: PluginConfig, o: DiscoverOptions =
     channelAuth: 'auto',
     busyRetryMs: 10_000,
     log: o.log,
+  }).catch((err: unknown) => {
+    throw new Error(explainConnectError(err, config.profile), { cause: err });
   });
   try {
     const connect: Connect = () => tunnel.connect(DVR_HTTP_PORT);
-    const optional = (path: string) => dvrGet(connect, path, login).catch(() => undefined);
-
-    const titles = await dvrGet(connect, '/cgi-bin/configManager.cgi?action=getConfig&name=ChannelTitle', login);
-    const model = parseTable((await optional('/cgi-bin/magicBox.cgi?action=getDeviceType')) ?? '').get('type') ?? '';
-    const max = Number(parseTable((await optional('/cgi-bin/magicBox.cgi?action=getProductDefinition&name=MaxRemoteInputChannels')) ?? '')
-      .get('table.MaxRemoteInputChannels'));
-    const count = Number.isInteger(max) && max > 0 ? max : [...parseTable(titles).keys()].filter((k) => k.endsWith('.Name')).length;
-    const remote = await optional('/cgi-bin/configManager.cgi?action=getConfig&name=RemoteDevice');
-    const channels: DiscoveredChannel[] = parseChannels(count, titles, remote);
+    const { model, channels: found } = await readDvr(connect, login).catch((err: unknown) => {
+      throw new Error(explainConnectError(err, config.profile), { cause: err });
+    });
+    const channels: DiscoveredChannel[] = found;
 
     if (o.thumbnails !== false) {
       const capture = o.capture ?? captureKeyframe;

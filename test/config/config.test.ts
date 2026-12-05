@@ -76,3 +76,12 @@ test('missing credentials are named, never shown', () => {
   const easy = parseConfig(raw({ profile: 'easy4ip', username: 'u', password: 'p', cameras: [] }));
   assert.deepEqual(missingCredentials(easy, credentialsOf(easy)), [], 'easy4ip needs no client key');
 });
+
+test('camera mode: listed cameras mean "pick", none means "all"', () => {
+  const base = { platform: 'InstaOnDVR', serial: 'ABCDEFGH12345678' } as PlatformConfig;
+  assert.equal(parseConfig({ ...base, cameras: [{ name: 'Gate', channel: 1 }] }).cameraMode, 'pick');
+  assert.equal(parseConfig({ ...base }).cameraMode, 'all');
+  assert.equal(parseConfig({ ...base, cameras: [{ name: 'Gate', channel: 1 }], cameraMode: 'all' }).cameraMode, 'all');
+  assert.equal(usesDvr(parseConfig({ ...base, cameraMode: 'all' })), true);
+  assert.equal(usesDvr(parseConfig({ ...base, cameras: [{ name: 'U', channel: 9, source: 'rtsp://x/y' }] })), false);
+});

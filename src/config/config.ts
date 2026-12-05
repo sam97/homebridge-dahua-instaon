@@ -6,6 +6,8 @@ import type { PlatformConfig } from 'homebridge';
 export type Encoder = 'libx264' | 'h264_vaapi' | 'h264_v4l2m2m';
 export type Profile = 'instaon' | 'easy4ip';
 export type Mode = 'auto' | 'direct' | 'relay';
+/** 'all': every camera the DVR has, found at startup. 'pick': only the `cameras` list. */
+export type CameraMode = 'all' | 'pick';
 
 export interface CameraConfig {
   name: string;
@@ -39,6 +41,8 @@ export interface PluginConfig {
   snapshotRefreshInterval: number;
   debugTunnel: boolean;
   debugFfmpeg: boolean;
+  cameraMode: CameraMode;
+  /** In 'pick' mode, the cameras to show. Ignored in 'all' mode. */
   cameras: CameraConfig[];
   /** Settings from homebridge-instaon that no longer do anything. */
   retired: string[];
@@ -116,12 +120,15 @@ export function parseConfig(raw: PlatformConfig, bundledFfmpeg?: string): Plugin
     snapshotRefreshInterval: num(raw.snapshotRefreshInterval, 300, 0, 86400),
     debugTunnel: Boolean(raw.debugTunnel),
     debugFfmpeg: Boolean(raw.debugFfmpeg),
+    // A config that lists cameras (including every config written before cameraMode existed)
+    // keeps exactly those; a new one gets every camera on the DVR.
+    cameraMode: oneOf<CameraMode>(raw.cameraMode, ['all', 'pick'], cameras.length ? 'pick' : 'all'),
     cameras,
     retired: RETIRED.filter((k) => raw[k] !== undefined),
   };
 }
 
-/** True when at least one camera is reached through the DVR (not a `source` URL). */
+/** True when the DVR is used: every camera in 'all' mode, else any camera without a `source` URL. */
 export function usesDvr(config: PluginConfig): boolean {
-  return config.cameras.some((c) => !c.source);
+  return config.cameraMode === 'all' || config.cameras.some((c) => !c.source);
 }

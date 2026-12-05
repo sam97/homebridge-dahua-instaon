@@ -41,6 +41,15 @@ export class FakeSupervisor extends EventEmitter implements SupervisorLike {
     return this.state === 'ready';
   }
 
+  readonly current = null;
+
+  connected: number[] = [];
+
+  async connect(port = 554): Promise<never> {
+    this.connected.push(port);
+    throw new Error('the fake supervisor has no device');
+  }
+
   start(): void {}
 
   async stop(reason?: string): Promise<void> {

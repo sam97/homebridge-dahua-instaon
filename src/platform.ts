@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
+import { captureKeyframe } from 'dahua-instaon-p2p';
 import bundledFfmpeg from 'ffmpeg-for-homebridge';
 import type { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig } from 'homebridge';
 
@@ -12,6 +13,8 @@ import { parseConfig, usesDvr } from './config/config.js';
 import type { Credentials } from './config/credentials.js';
 import { credentialsOf, missingCredentials } from './config/credentials.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
+import { homeKitName, planAutoCameras } from './discovery/auto.js';
+import { readDvr, type ChannelInfo } from './discovery/dvrHttp.js';
 import { TunnelLease } from './tunnel/lease.js';
 import { LibraryTunnel } from './tunnel/tunnel.js';
 
@@ -21,6 +24,8 @@ interface CameraRuntime {
 }
 
 const MANUFACTURER = { instaon: 'CP Plus / InstaOn', easy4ip: 'Dahua / Easy4ip' } as const;
+const RETRY_DISCOVERY_MS = 15 * 60_000;
+const DVR_HTTP_PORT = 80;
 
 /**
  * One P2P session to the DVR (the library's tunnel), shared by every camera: each RTSP client
@@ -32,8 +37,9 @@ const MANUFACTURER = { instaon: 'CP Plus / InstaOn', easy4ip: 'Dahua / Easy4ip' 
 export class DvrPlatform implements DynamicPlatformPlugin {
   private readonly config: PluginConfig;
   private readonly cached = new Map<string, PlatformAccessory>();
-  private readonly runtimes: CameraRuntime[] = [];
+  private readonly runtimes = new Map<string, CameraRuntime>();
   private tunnel?: LibraryTunnel;
+  private stopping = false;
 
   constructor(
     private readonly log: Logging,
@@ -74,16 +80,20 @@ export class DvrPlatform implements DynamicPlatformPlugin {
       await this.tunnel.start();
     }
 
+    if (this.config.cameraMode === 'all') {
+      this.launchAll(credentials);
+      return;
+    }
+
     const wanted = new Set<string>();
-    for (const camera of this.config.cameras) {
-      // The UUID scheme is kept from homebridge-instaon, so cameras keep their HomeKit identity.
-      const uuid = this.api.hap.uuid.generate(`instaon:${this.config.serial}:${camera.channel}`);
+    this.config.cameras.forEach((camera, index) => {
+      const uuid = this.uuidFor(camera.channel);
       wanted.add(uuid);
       const source: StreamSource = camera.source
         ? new UrlSource(camera.source)
         : new DvrSource(this.tunnel!, credentials, camera.channel);
-      this.runtimes.push(this.setupCamera(camera, uuid, source));
-    }
+      this.runtimes.set(uuid, this.setupCamera(camera, uuid, source, { index, count: this.config.cameras.length }));
+    });
 
     const stale = [...this.cached.entries()].filter(([uuid]) => !wanted.has(uuid)).map(([, acc]) => acc);
     if (stale.length) {
@@ -92,16 +102,106 @@ export class DvrPlatform implements DynamicPlatformPlugin {
     }
   }
 
+  /** The UUID scheme is kept from homebridge-instaon, so cameras keep their HomeKit identity. */
+  private uuidFor(channel: number): string {
+    return this.api.hap.uuid.generate(`instaon:${this.config.serial}:${channel}`);
+  }
+
+  /**
+   * 'All cameras': shows the cameras found before at once (from Homebridge's accessory cache),
+   * then asks the DVR for its list over the same session and adds what is new.
+   */
+  private launchAll(credentials: Credentials): void {
+    const fromSource = [...this.cached.values()].filter((a) => a.context.source || !Number.isInteger(a.context.channel));
+    if (fromSource.length) {
+      this.log.info(`Removing ${fromSource.length} camera(s) that don't come from the DVR: ${fromSource.map((a) => a.displayName).join(', ')}`);
+      this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, fromSource);
+      fromSource.forEach((a) => this.cached.delete(a.UUID));
+    }
+    const known = [...this.cached.values()].sort((a, b) => a.context.channel - b.context.channel);
+    known.forEach((acc, index) => {
+      const camera = { name: acc.displayName, channel: acc.context.channel as number };
+      this.runtimes.set(acc.UUID, this.setupCamera(camera, acc.UUID,
+        new DvrSource(this.tunnel!, credentials, camera.channel), { index, count: known.length }));
+    });
+    void this.discoverAll(credentials);
+  }
+
+  private async discoverAll(credentials: Credentials): Promise<void> {
+    const tunnel = this.tunnel!;
+    const login = { username: credentials.username, password: credentials.password };
+    while (!this.stopping && tunnel.state !== 'stopped') {
+      if (!(await tunnel.waitReady(10 * 60_000))) {
+        continue;
+      }
+      try {
+        const { model, channels } = await readDvr(() => tunnel.connect(DVR_HTTP_PORT), login);
+        const knownChannels = [...this.cached.values()].map((a) => a.context.channel as number);
+        const plan = planAutoCameras(channels, knownChannels);
+        const add: ChannelInfo[] = [...plan.add];
+        for (const c of plan.probe) {
+          // Analog DVRs don't say which channels have a camera: keep those that give a picture.
+          const session = tunnel.session;
+          if (!session) {
+            break;
+          }
+          const ok = await captureKeyframe(session, {
+            user: login.username, pass: login.password, channel: c.channel, subtype: 1, timeoutMs: 8000,
+          }).then(() => true, () => false);
+          if (ok) {
+            add.push(c);
+          }
+        }
+        if (this.stopping) {
+          return;
+        }
+        const count = this.runtimes.size + add.length;
+        for (const c of add) {
+          const uuid = this.uuidFor(c.channel);
+          const camera = { name: homeKitName(c.name, c.channel), channel: c.channel };
+          this.runtimes.set(uuid, this.setupCamera(camera, uuid, new DvrSource(tunnel, credentials, c.channel),
+            { index: this.runtimes.size, count }));
+        }
+        for (const channel of plan.remove) {
+          await this.removeCamera(this.uuidFor(channel), 'switched off on the DVR');
+        }
+        const shown = channels.filter((c) => c.enabled !== false).length;
+        this.log.info(`The DVR${model ? ` (${model})` : ''} has ${channels.length} channel(s), ${shown} with a camera: ` +
+          `${add.length} added, ${plan.remove.length} removed, ${this.runtimes.size} shown.`);
+        return;
+      } catch (err) {
+        this.log.warn(`Could not read the DVR's camera list (${(err as Error).message}). ` +
+          `Keeping the cameras already shown; trying again in ${RETRY_DISCOVERY_MS / 60_000} min.`);
+        await new Promise((r) => setTimeout(r, RETRY_DISCOVERY_MS).unref());
+      }
+    }
+  }
+
+  private async removeCamera(uuid: string, why: string): Promise<void> {
+    const accessory = this.cached.get(uuid);
+    const runtime = this.runtimes.get(uuid);
+    runtime?.snapshots.stop();
+    await runtime?.delegate.stopAll();
+    this.runtimes.delete(uuid);
+    if (accessory) {
+      this.log.info(`Removing camera ${accessory.displayName} (${why})`);
+      this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+      this.cached.delete(uuid);
+    }
+  }
+
   /** Checks the configuration. Returns the credentials, or undefined (after logging why) if not ready to start. */
   private preflight(): Credentials | undefined {
     const c = this.config;
     const problems: string[] = [];
-    if (c.cameras.length === 0) {
-      problems.push('no cameras configured (please add at least one, with a name and a channel)');
-    }
-    const channels = c.cameras.map((cam) => cam.channel);
-    if (new Set(channels).size !== channels.length) {
-      problems.push('each camera needs a distinct channel');
+    if (c.cameraMode === 'pick') {
+      if (c.cameras.length === 0) {
+        problems.push('no cameras picked (please pick at least one, or choose "All cameras on the DVR")');
+      }
+      const channels = c.cameras.map((cam) => cam.channel);
+      if (new Set(channels).size !== channels.length) {
+        problems.push('each camera needs a distinct channel');
+      }
     }
     if (c.encoder === 'h264_vaapi' && !existsSync(c.vaapiDevice)) {
       problems.push(`vaapiDevice not found: ${c.vaapiDevice} (please set the encoder to libx264)`);
@@ -131,11 +231,11 @@ export class DvrPlatform implements DynamicPlatformPlugin {
     return credentials;
   }
 
-  private setupCamera(camera: CameraConfig, uuid: string, source: StreamSource): CameraRuntime {
+  private setupCamera(camera: CameraConfig, uuid: string, source: StreamSource, stagger: { index: number; count: number }): CameraRuntime {
     const label = `${camera.name} (ch ${camera.channel})`;
     // Per camera: live view and snapshot grabs take turns.
     const lease = new TunnelLease();
-    const snapshots = new SnapshotCache(this.log, label, this.config, source, lease);
+    const snapshots = new SnapshotCache(this.log, label, this.config, source, lease, stagger);
     const delegate = new CameraStreamingDelegate(this.api, this.log, label, this.config, source, lease, snapshots);
 
     const controller = new this.api.hap.CameraController({
@@ -151,6 +251,7 @@ export class DvrPlatform implements DynamicPlatformPlugin {
       accessory = new this.api.platformAccessory(camera.name, uuid, this.api.hap.Categories.CAMERA);
     }
     accessory.context.channel = camera.channel;
+    accessory.context.source = Boolean(camera.source);
     if (accessory.displayName !== camera.name) {
       // A renamed camera keeps its UUID (and pairing); the Home app may keep its own name for it.
       this.log.info(`Renaming camera "${accessory.displayName}" to "${camera.name}"`);
@@ -170,6 +271,7 @@ export class DvrPlatform implements DynamicPlatformPlugin {
     if (isNew) {
       this.log.info(`Adding camera ${label}`);
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+      this.cached.set(uuid, accessory);
     } else {
       this.log.info(`Restoring camera ${label}`);
       this.api.updatePlatformAccessories([accessory]);
@@ -179,10 +281,11 @@ export class DvrPlatform implements DynamicPlatformPlugin {
   }
 
   private async shutdown(): Promise<void> {
+    this.stopping = true;
     // Homebridge exits right after 'shutdown' handlers return, so every FFmpeg gets its SIGTERM
     // synchronously here (each stop below signals before its first await).
     await Promise.all([
-      ...this.runtimes.map((r) => {
+      ...[...this.runtimes.values()].map((r) => {
         r.snapshots.stop();
         return r.delegate.stopAll();
       }),

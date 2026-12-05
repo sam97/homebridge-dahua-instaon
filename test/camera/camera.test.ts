@@ -55,3 +55,15 @@ test('encoder arguments for each encoder', () => {
   assert.ok(pi.includes('h264_v4l2m2m'));
   assert.ok(!pi.includes('-profile:v'), 'v4l2m2m takes no profile option');
 });
+
+test('a camera added while the tunnel is up hears "ready" at once, and again on each reconnect', async () => {
+  const { EventEmitter } = await import('node:events');
+  const tunnel = Object.assign(new EventEmitter(), { ready: true, port: 1 }) as unknown as LibraryTunnel;
+  const src = new DvrSource(tunnel, { username: 'admin', password: 'x' }, 1);
+  let calls = 0;
+  src.onReady(() => calls++);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls, 1);
+  (tunnel as unknown as InstanceType<typeof EventEmitter>).emit('ready');
+  assert.equal(calls, 2);
+});

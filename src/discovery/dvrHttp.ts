@@ -139,3 +139,23 @@ export function parseChannels(count: number, titles: string, remoteDevices?: str
   }
   return channels;
 }
+
+export interface DvrInfo {
+  model: string;
+  channels: ChannelInfo[];
+}
+
+/**
+ * Reads the DVR's model and channel list over its web API: ChannelTitle is required; the model,
+ * MaxRemoteInputChannels and RemoteDevice are optional (they differ between firmwares and models).
+ */
+export async function readDvr(connect: Connect, login: Login): Promise<DvrInfo> {
+  const optional = (path: string) => dvrGet(connect, path, login).catch(() => undefined);
+  const titles = await dvrGet(connect, '/cgi-bin/configManager.cgi?action=getConfig&name=ChannelTitle', login);
+  const model = parseTable((await optional('/cgi-bin/magicBox.cgi?action=getDeviceType')) ?? '').get('type') ?? '';
+  const max = Number(parseTable((await optional('/cgi-bin/magicBox.cgi?action=getProductDefinition&name=MaxRemoteInputChannels')) ?? '')
+    .get('table.MaxRemoteInputChannels'));
+  const count = Number.isInteger(max) && max > 0 ? max : [...parseTable(titles).keys()].filter((k) => k.endsWith('.Name')).length;
+  const remote = await optional('/cgi-bin/configManager.cgi?action=getConfig&name=RemoteDevice');
+  return { model, channels: parseChannels(count, titles, remote) };
+}

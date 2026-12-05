@@ -43,8 +43,12 @@ export class DvrSource implements StreamSource {
     return this.tunnel.waitReady(timeoutMs);
   }
 
+  /** On every (re)connect; and once right away if already connected (a camera added later). */
   onReady(listener: () => void): void {
     this.tunnel.on('ready', listener);
+    if (this.tunnel.ready) {
+      setImmediate(listener);
+    }
   }
 
   url(subtype: 0 | 1): string {

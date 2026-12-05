@@ -49,6 +49,7 @@ export class SnapshotCache {
   private image?: Buffer;
   private at = 0;
   private refreshing?: Promise<Buffer | undefined>;
+  private warmStart?: NodeJS.Timeout;
   private warmTimer?: NodeJS.Timeout;
   private abortGrab: () => void = () => {};
   private stopped = false;
@@ -60,15 +61,23 @@ export class SnapshotCache {
     private readonly config: PluginConfig,
     private readonly source: StreamSource,
     private readonly lease: TunnelLease,
+    /** This camera's place among `count` cameras, to spread their snapshot grabs out over time. */
+    stagger: { index: number; count: number } = { index: 0, count: 1 },
   ) {
-    source.onReady(() => setTimeout(() => void this.refresh(), 2000));
+    // After each (re)connect, one camera every 3 s rather than all at once.
+    source.onReady(() => setTimeout(() => void this.refresh(), 2000 + stagger.index * 3000));
     if (config.snapshotRefreshInterval > 0) {
-      this.warmTimer = setInterval(() => void this.refresh(), config.snapshotRefreshInterval * 1000);
+      const everyMs = config.snapshotRefreshInterval * 1000;
+      // Each camera's background refresh runs at its own point within the interval.
+      this.warmStart = setTimeout(() => {
+        this.warmTimer = setInterval(() => void this.refresh(), everyMs);
+      }, Math.round((stagger.index * everyMs) / Math.max(1, stagger.count)));
     }
   }
 
   stop(): void {
     this.stopped = true;
+    clearTimeout(this.warmStart);
     clearInterval(this.warmTimer);
     this.abortGrab();
   }

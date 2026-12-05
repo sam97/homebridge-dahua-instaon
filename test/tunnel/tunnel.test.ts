@@ -115,3 +115,10 @@ test('nothing logged by the adapter contains a credential', async () => {
     assert.ok(!all.includes(secret), `${secret} leaked`);
   }
 });
+
+test('connections to other DVR ports go through the same session', async () => {
+  const { tunnel, sup } = make();
+  await assert.rejects(tunnel.connect(80), /no device/);
+  assert.deepEqual(sup.connected, [80]);
+  assert.equal(tunnel.session, null);
+});

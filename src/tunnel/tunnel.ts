@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
+import type { Duplex } from 'node:stream';
 
-import { Supervisor, type ListenOptions, type SupervisorOptions, type SupervisorState } from 'dahua-instaon-p2p';
+import { Supervisor, type ListenOptions, type SupervisorOptions, type SupervisorState, type Tunnel } from 'dahua-instaon-p2p';
 import type { Logging } from 'homebridge';
 
 export type TunnelState = 'stopped' | 'starting' | 'ready' | 'backoff';
@@ -23,6 +24,8 @@ export interface TunnelSettings {
 export interface SupervisorLike {
   readonly state: SupervisorState;
   readonly ready: boolean;
+  /** The open session, if any. */
+  readonly current: Tunnel | null;
   // EventEmitter's own listener type, so the real Supervisor fits.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(event: 'state' | 'ready' | 'down' | 'notice', listener: (...args: any[]) => void): unknown;
@@ -30,6 +33,7 @@ export interface SupervisorLike {
   stop(reason?: string): Promise<void>;
   waitReady(timeoutMs?: number): Promise<boolean>;
   listen(opts: ListenOptions): Promise<number>;
+  connect(port?: number, opts?: { timeoutMs?: number }): Promise<Duplex>;
 }
 
 const STATES: Record<SupervisorState, TunnelState> = {
@@ -106,6 +110,16 @@ export class LibraryTunnel extends EventEmitter {
   /** Resolves true once ready, false on timeout. */
   waitReady(timeoutMs: number): Promise<boolean> {
     return this.supervisor.waitReady(timeoutMs);
+  }
+
+  /** A connection to another port on the DVR (e.g. its web API on 80), inside the same session. */
+  connect(port: number, timeoutMs = 30_000): Promise<Duplex> {
+    return this.supervisor.connect(port, { timeoutMs });
+  }
+
+  /** The open session (for one-off RTSP grabs), or null while down. */
+  get session(): Tunnel | null {
+    return this.supervisor.current;
   }
 
   private onState(state: SupervisorState, detail?: string): void {
