@@ -101,8 +101,8 @@ permissions and backups private, as for any camera plugin.
   Please check the link before anything else.
 - **When opening an issue,** please include the report from
   `npx dahua-instaon-p2p doctor <serial> --profile instaon --mode auto`: it has no secrets, and
-  masks the serial and network addresses. The `debugTunnel` log helps too, but it shows your DVR's
-  serial and IP addresses, so please mask those before posting it.
+  masks the serial and network addresses. The `debugTunnel` log helps too: it hides your logins,
+  keys and the DVR's addresses, and shortens the serial, but please look it over before posting.
 
 ## Using the cameras in other apps
 The library's command line can expose the DVR's RTSP on a local port, for VLC, Frigate and others:
