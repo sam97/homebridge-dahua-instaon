@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **A simpler settings page.** Connection first (cloud, serial, login, client identity), then the
+  cameras and an Advanced section, both folded. Number boxes instead of sliders.
+- **Connect** checks the settings and says which step fails, if one does (this computer's network,
+  the cloud, the client identity, the serial, the DVR's login, its free sessions), then lists the
+  DVR's cameras with a snapshot of each.
+- **All cameras on the DVR** (new default): every camera is added at startup, named as on the DVR,
+  over the plugin's own session. It only adds: a failed check never removes a camera, and a camera
+  goes only when the DVR reports its channel switched off. Analog DVRs get the channels that give a
+  picture. Configs that list cameras keep exactly those (**Only the cameras I pick**).
+- **Snapshot refreshes are spread out** across cameras instead of all at once.
+
 ## 0.1.0 (2026-12-05)
 
 First public release, built on the [dahua-instaon-p2p](https://github.com/sam97/dahua-instaon-p2p)

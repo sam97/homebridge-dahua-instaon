@@ -41,14 +41,15 @@ view, **H.265 (HEVC) cameras included**: the plugin converts them to the H.264 t
 ## Setup
 1. Install the plugin from the Homebridge UI (search for *Dahua InstaOn*), or with
    `npm install -g homebridge-dahua-instaon`.
-2. In the plugin's settings, enter the DVR's serial, its username and password, and for InstaOn the
-   client username and key. Then press **Find cameras**: the plugin connects to the DVR, lists its
-   channels with a snapshot of each, and you tick the cameras to show in HomeKit and name them.
-   Please press **Save** afterwards. You can also add cameras by hand, each with a name and its
-   DVR channel (starting at 1; the InstaOn app counts from 0).
-3. Please run the plugin as a **child bridge** (Homebridge UI → the plugin → *Bridge Settings*). It
+2. In the plugin's settings, choose the cloud and enter the DVR's serial, its username and
+   password, and for InstaOn the client username and key. Press **Connect** to check them: it
+   tells you which step fails, if one does, and lists the DVR's cameras with a snapshot of each.
+3. Under **Cameras**, keep **All cameras on the DVR** (the default: every camera is added, named
+   as on the DVR, and new ones are added at startup), or choose **Only the cameras I pick** and
+   tick them, or add one by hand by its channel number on the DVR (starting at 1). Then **Save**.
+4. Please run the plugin as a **child bridge** (Homebridge UI → the plugin → *Bridge Settings*). It
    keeps the cameras apart from your other accessories, so a camera problem can't affect them.
-4. Restart Homebridge, and add the cameras in the Home app.
+5. Restart Homebridge, and add the cameras in the Home app.
 
 A minimal config:
 ```json
@@ -59,13 +60,11 @@ A minimal config:
   "username": "admin",
   "password": "<DVR password>",
   "clientUsername": "<InstaOn client username>",
-  "clientUserkey": "<InstaOn client key>",
-  "cameras": [
-    { "name": "Front Gate", "channel": 1 },
-    { "name": "Parking", "channel": 2 }
-  ]
+  "clientUserkey": "<InstaOn client key>"
 }
 ```
+That adds every camera on the DVR. To show only some, add `"cameraMode": "pick"` and a list:
+`"cameras": [{ "name": "Front Gate", "channel": 1 }, { "name": "Parking", "channel": 2 }]`.
 The login and keys live only in these settings (Homebridge's `config.json`). The settings UI
 shows them as password fields, but `config.json` itself is plain text, so please keep its file
 permissions and backups private, as for any camera plugin.
@@ -74,11 +73,12 @@ permissions and backups private, as for any camera plugin.
 | Setting | Default | |
 |---|---|---|
 | `profile` | `instaon` | `instaon` (CP Plus) or `easy4ip` (Dahua, Imou, Intelbras Mibo). |
+| `cameraMode` | `all` | `all`: every camera on the DVR, found at startup. `pick`: only the `cameras` list. A config that lists cameras without `cameraMode` keeps just those. |
 | `mode` | `auto` | `auto` (direct, falling back to the relay), `direct` or `relay`. |
 | `encoder` | `libx264` | `libx264`, `h264_vaapi` or `h264_v4l2m2m`. |
 | `hdLive` | `true` | Decode the main stream for full-screen views. Please turn it off on a Raspberry Pi. |
 | `maxBitrate` | `2500` | Highest live bitrate sent to HomeKit (kbps). |
-| `cameras[].source` | | An RTSP or HTTP URL to use for this camera instead of the DVR. |
+| `cameras[].source` | | With `pick`: an RTSP or HTTP URL to use for this camera instead of the DVR. |
 | `tunnelPort` | `0` | The tunnel's local port on 127.0.0.1 (0 = automatic). It is never exposed on your network. |
 | `ffmpegPath` | | A specific FFmpeg binary. |
 | `debugTunnel` | `false` | Log the tunnel's protocol messages. Keys and passwords are always hidden. |

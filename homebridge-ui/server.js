@@ -10,7 +10,8 @@ class SettingsServer extends HomebridgePluginUiServer {
   constructor() {
     super();
     this.busy = false;
-    this.onRequest('/discover', (body) => this.discover(body));
+    this.onRequest('/connect', (body) => this.discover(body));
+    this.onRequest('/discover', (body) => this.discover(body)); // the 0.1.0 page's name
     this.ready();
   }
 

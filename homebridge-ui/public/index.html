@@ -1,31 +1,162 @@
-<div class="card card-body mb-3">
-  <h5 class="card-title mb-1">Find cameras</h5>
-  <p class="small text-muted mb-2">
-    Connects to your DVR with the serial and login entered below, and lists its channels with a
-    snapshot of each, so you can pick the ones to show in HomeKit. It uses one more of the DVR's
-    P2P sessions for a few seconds.
-  </p>
-  <div>
-    <button type="button" id="find" class="btn btn-primary btn-sm">Find cameras</button>
-    <span id="status" class="small ms-2 ml-2"></span>
+<div id="app">
+  <div class="card card-body mb-3">
+    <h5 class="card-title mb-3">Connection</h5>
+    <div class="mb-2">
+      <label class="form-label" for="profile">Cloud</label>
+      <select id="profile" class="form-select form-control">
+        <option value="instaon">InstaOn (CP Plus)</option>
+        <option value="easy4ip">Easy4ip / DMSS (Dahua)</option>
+      </select>
+    </div>
+    <div class="mb-2">
+      <label class="form-label" for="serial">DVR serial number</label>
+      <input id="serial" class="form-control" autocomplete="off" spellcheck="false">
+      <div class="form-text small text-muted">In the vendor's app (device details) or on the DVR's label.</div>
+    </div>
+    <div class="row">
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="username">DVR username</label>
+        <input id="username" class="form-control" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="password">DVR password</label>
+        <div class="input-group">
+          <input id="password" type="password" class="form-control" autocomplete="new-password">
+          <button type="button" class="btn btn-outline-secondary btn-sm reveal" data-for="password">Show</button>
+        </div>
+      </div>
+    </div>
+    <div id="client" class="row">
+      <div class="col-12 form-text small text-muted mb-1">
+        The InstaOn cloud needs a client identity, which you supply yourself: this plugin doesn't include one.
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="clientUsername">InstaOn client username</label>
+        <input id="clientUsername" class="form-control" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="clientUserkey">InstaOn client key</label>
+        <div class="input-group">
+          <input id="clientUserkey" type="password" class="form-control" autocomplete="new-password">
+          <button type="button" class="btn btn-outline-secondary btn-sm reveal" data-for="clientUserkey">Show</button>
+        </div>
+      </div>
+    </div>
+    <div class="mt-2">
+      <button type="button" id="connect" class="btn btn-primary btn-sm">Connect</button>
+      <span id="status" class="small ms-2 ml-2"></span>
+    </div>
+    <div id="result" class="small mt-2"></div>
   </div>
-  <div id="results" class="mt-3" style="display: none">
-    <p id="summary" class="small mb-2"></p>
-    <div id="list"></div>
-    <details id="unused-box" class="mt-2" style="display: none">
-      <summary class="small">Channels without a camera</summary>
-      <div id="unused" class="mt-2"></div>
-    </details>
-    <button type="button" id="apply" class="btn btn-primary btn-sm mt-3">Use the selected cameras</button>
+
+  <details id="cameras-box" class="card card-body mb-3">
+    <summary class="h6 mb-0">Cameras <span id="cameras-summary" class="text-muted small"></span></summary>
+    <div class="mt-3">
+      <div class="form-check">
+        <input class="form-check-input" type="radio" name="cameraMode" id="mode-all" value="all">
+        <label class="form-check-label" for="mode-all">All cameras on the DVR</label>
+      </div>
+      <div class="form-check mb-2">
+        <input class="form-check-input" type="radio" name="cameraMode" id="mode-pick" value="pick">
+        <label class="form-check-label" for="mode-pick">Only the cameras I pick</label>
+      </div>
+      <p id="all-help" class="small text-muted">
+        Every camera on the DVR is added when Homebridge starts, named as on the DVR (you can rename
+        them in the Home app). Cameras added to the DVR later are added too. Press Connect to see them.
+      </p>
+      <div id="pick-help" class="small text-muted mb-2">
+        Press Connect to list the DVR's channels, then tick the cameras to show. You can also add one
+        by hand, by its channel number on the DVR (starting at 1).
+      </div>
+      <div id="list"></div>
+      <details id="unused-box" class="mt-2">
+        <summary class="small">Channels without a camera</summary>
+        <div id="unused" class="mt-2"></div>
+      </details>
+      <button type="button" id="add" class="btn btn-outline-secondary btn-sm mt-2">Add a camera by hand</button>
+    </div>
+  </details>
+
+  <div class="card card-body mb-3">
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" id="hdLive">
+      <label class="form-check-label" for="hdLive">Use the main stream for full-screen live views</label>
+    </div>
+    <div class="form-text small text-muted">Sharper picture when a camera fills the screen, at the cost of more CPU.</div>
   </div>
+
+  <details class="card card-body mb-3">
+    <summary class="h6 mb-0">Advanced</summary>
+    <div class="row mt-3">
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="encoder">H.264 encoder</label>
+        <select id="encoder" class="form-select form-control">
+          <option value="libx264">Software (libx264): works everywhere, most CPU</option>
+          <option value="h264_vaapi">Intel / AMD graphics (VAAPI, Linux)</option>
+          <option value="h264_v4l2m2m">Raspberry Pi 4 and earlier (experimental)</option>
+        </select>
+      </div>
+      <div class="col-sm-6 mb-2" id="vaapi-row">
+        <label class="form-label" for="vaapiDevice">VAAPI device</label>
+        <input id="vaapiDevice" class="form-control" placeholder="/dev/dri/renderD128">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="maxBitrate">Max live bitrate (kbps)</label>
+        <input id="maxBitrate" type="number" class="form-control" min="100" max="8000" step="1" placeholder="2500">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="mode">Connection</label>
+        <select id="mode" class="form-select form-control">
+          <option value="auto">Automatic (direct, else relay)</option>
+          <option value="direct">Direct only</option>
+          <option value="relay">Relay only</option>
+        </select>
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="snapshotMaxAge">Snapshot age before refreshing (s)</label>
+        <input id="snapshotMaxAge" type="number" class="form-control" min="5" max="3600" step="1" placeholder="30">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="snapshotRefreshInterval">Background snapshot refresh (s, 0 = off)</label>
+        <input id="snapshotRefreshInterval" type="number" class="form-control" min="0" max="86400" step="1" placeholder="300">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="ffmpegPath">FFmpeg binary</label>
+        <input id="ffmpegPath" class="form-control" placeholder="bundled, or the system's for VAAPI">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="tunnelPort">Local tunnel port (0 = automatic)</label>
+        <input id="tunnelPort" type="number" class="form-control" min="0" max="65535" step="1" placeholder="0">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="name">Name in the Homebridge log</label>
+        <input id="name" class="form-control" placeholder="InstaOn DVR">
+      </div>
+      <div class="col-12 mt-1">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="debugTunnel">
+          <label class="form-check-label" for="debugTunnel">Log the tunnel's protocol messages (logins and keys are hidden)</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="debugFfmpeg">
+          <label class="form-check-label" for="debugFfmpeg">Log all FFmpeg output</label>
+        </div>
+      </div>
+    </div>
+  </details>
+  <div id="errors" class="small text-danger"></div>
 </div>
 
 <style>
-  .cam { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
-  .cam img, .cam .nothumb { width: 160px; height: 90px; object-fit: cover; border-radius: 4px; flex: none; background: rgba(127, 127, 127, 0.15); }
-  .cam .nothumb { display: flex; align-items: center; justify-content: center; font-size: 0.75rem; text-align: center; padding: 0.25rem; }
-  .cam .ch { width: 3.5rem; flex: none; font-size: 0.85rem; }
-  .cam input[type='text'] { max-width: 16rem; }
+  #app summary { cursor: pointer; }
+  .cam { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); flex-wrap: wrap; }
+  .cam img, .cam .nothumb { width: 128px; height: 72px; object-fit: cover; border-radius: 4px; flex: none; background: rgba(127, 127, 127, 0.15); }
+  .cam .nothumb { display: flex; align-items: center; justify-content: center; font-size: 0.7rem; text-align: center; }
+  .cam .ch { width: 4.5rem; flex: none; }
+  .cam .nm { flex: 1 1 10rem; min-width: 8rem; }
+  .cam .src { flex: 1 1 100%; margin-left: calc(1.5rem + 128px + 1.2rem); }
+  .cam .src input { max-width: 30rem; }
+  .is-invalid { border-color: #dc3545 !important; }
 </style>
 
 <script>
@@ -37,82 +168,247 @@
       node.append(...children);
       return node;
     };
+    const TEXT = ['serial', 'username', 'clientUsername', 'name', 'ffmpegPath', 'vaapiDevice'];
+    const SECRET = ['password', 'clientUserkey'];
+    const SELECT = ['profile', 'mode', 'encoder'];
+    const NUMBER = { maxBitrate: [100, 8000], snapshotMaxAge: [5, 3600], snapshotRefreshInterval: [0, 86400], tunnelPort: [0, 65535] };
+    const BOOL = ['hdLive', 'debugTunnel', 'debugFfmpeg'];
 
-    // The Homebridge UI shows this page once it sends 'ready'.
-    homebridge.addEventListener('ready', () => homebridge.showSchemaForm());
+    // The plugin's block as saved (or a new one); keys this page doesn't manage are kept as they are.
+    const blocks = await homebridge.getPluginConfig();
+    if (!blocks.length) {
+      blocks.push({ platform: PLATFORM, name: 'InstaOn DVR' });
+    }
+    const block = blocks[0];
+    const touched = new Set();
 
-    async function configBlocks() {
-      const blocks = await homebridge.getPluginConfig();
-      if (!blocks.length) {
-        blocks.push({ platform: PLATFORM, name: 'InstaOn DVR', cameras: [] });
+    // Camera rows: { channel, name, source, checked, found, enabled, thumbnail, thumbnailError }.
+    let rows = (Array.isArray(block.cameras) ? block.cameras : []).map((c) => ({
+      channel: Number(c.channel), name: c.name ?? '', source: c.source ?? '', checked: true, found: false,
+    }));
+    let lastResult = null;
+
+    // ------------------------------------------------------------------ fields <-> config
+    for (const k of [...TEXT, ...SECRET]) $(k).value = block[k] ?? '';
+    $('profile').value = block.profile ?? 'instaon';
+    $('mode').value = block.mode ?? 'auto';
+    $('encoder').value = block.encoder ?? 'libx264';
+    for (const k of Object.keys(NUMBER)) $(k).value = block[k] ?? '';
+    $('hdLive').checked = block.hdLive !== false;
+    $('debugTunnel').checked = Boolean(block.debugTunnel);
+    $('debugFfmpeg').checked = Boolean(block.debugFfmpeg);
+    const initialMode = block.cameraMode ?? (rows.length ? 'pick' : 'all');
+    $(`mode-${initialMode}`).checked = true;
+
+    const cameraMode = () => ($('mode-pick').checked ? 'pick' : 'all');
+    const set = (key, value) => {
+      if (value === '' || value === undefined) delete block[key];
+      else block[key] = value;
+    };
+
+    function collect() {
+      for (const k of TEXT) set(k, $(k).value.trim());
+      for (const k of SECRET) set(k, $(k).value);
+      for (const k of SELECT) set(k, $(k).value);
+      for (const k of Object.keys(NUMBER)) set(k, $(k).value === '' ? undefined : Number($(k).value));
+      block.hdLive = $('hdLive').checked;
+      for (const k of ['debugTunnel', 'debugFfmpeg']) set(k, $(k).checked || undefined);
+      block.cameraMode = cameraMode();
+      if (cameraMode() === 'pick') {
+        block.cameras = rows.filter((r) => r.checked).map((r) => ({
+          name: r.name.trim() || `Camera ${r.channel}`,
+          channel: r.channel,
+          ...(r.source.trim() ? { source: r.source.trim() } : {}),
+        })).sort((a, b) => a.channel - b.channel);
       }
-      return blocks;
+      if (!block.name) block.name = 'InstaOn DVR';
     }
 
-    // One row per channel: a checkbox, the snapshot, the channel number and an editable name.
-    function row(ch, existing, checked) {
-      const box = el('input', { type: 'checkbox', checked, className: 'form-check-input' });
-      const name = el('input', { type: 'text', value: existing?.name ?? ch.name, className: 'form-control form-control-sm' });
-      const thumb = ch.thumbnail
-        ? el('img', { src: ch.thumbnail, alt: `Channel ${ch.channel}` })
-        : el('div', { className: 'nothumb text-muted', textContent: ch.thumbnailError ? 'No picture' : '' });
-      if (ch.thumbnailError) {
-        thumb.title = ch.thumbnailError;
-      }
-      const label = el('label', { className: 'cam' }, [box, thumb, el('span', { className: 'ch', textContent: `ch ${ch.channel}` }), name]);
-      label.dataset.channel = String(ch.channel);
-      return { label, box, name, channel: ch.channel, existing };
-    }
-
-    let rows = [];
-
-    $('find').addEventListener('click', async () => {
-      const [config] = await configBlocks();
-      $('find').disabled = true;
-      $('status').textContent = 'Connecting to the DVR… this takes about 10–30 seconds.';
-      try {
-        const result = await homebridge.request('/discover', config);
-        const cameras = Array.isArray(config.cameras) ? config.cameras : [];
-        const byChannel = new Map(cameras.map((c) => [Number(c.channel), c]));
-        const anyConfigured = byChannel.size > 0;
-
-        rows = [];
-        $('list').replaceChildren();
-        $('unused').replaceChildren();
-        for (const ch of result.channels) {
-          const existing = byChannel.get(ch.channel);
-          const unused = ch.enabled === false && !existing;
-          const r = row(ch, existing, existing ? true : !anyConfigured && !unused);
-          rows.push(r);
-          (unused ? $('unused') : $('list')).append(r.label);
+    // Returns [field id or row element, message] pairs.
+    function validate() {
+      const problems = [];
+      const usesDvr = cameraMode() === 'all' || rows.some((r) => r.checked && !r.source.trim());
+      const need = (id, label) => { if (!$(id).value.trim()) problems.push([id, `Please enter the ${label}.`]); };
+      if (usesDvr) {
+        if (!/^\w{8,}$/.test($('serial').value.trim())) problems.push(['serial', 'Please enter the DVR serial number (letters and digits).']);
+        need('username', 'DVR username');
+        need('password', 'DVR password');
+        if ($('profile').value === 'instaon') {
+          need('clientUsername', 'InstaOn client username');
+          need('clientUserkey', 'InstaOn client key');
         }
-        $('unused-box').style.display = $('unused').childElementCount ? '' : 'none';
-        const used = result.channels.filter((c) => c.enabled !== false).length;
-        $('summary').textContent = `${result.model || 'DVR'}: ${result.channels.length} channels` +
-          (used < result.channels.length ? `, ${used} with a camera` : '') +
-          ` (connected ${result.mode} in ${(result.ms / 1000).toFixed(1)} s). Tick the cameras to show in HomeKit, and name them as you like.`;
-        $('results').style.display = '';
-        $('status').textContent = '';
+      }
+      for (const [k, [min, max]] of Object.entries(NUMBER)) {
+        const v = $(k).value;
+        if (v !== '' && !(Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max)) {
+          problems.push([k, `${$(k).labels[0].textContent}: a whole number from ${min} to ${max}.`]);
+        }
+      }
+      if (cameraMode() === 'pick') {
+        const picked = rows.filter((r) => r.checked);
+        if (!picked.length) problems.push([null, 'Please pick at least one camera, or choose "All cameras on the DVR".']);
+        const seen = new Set();
+        for (const r of picked) {
+          if (!(Number.isInteger(r.channel) && r.channel >= 1 && r.channel <= 64)) problems.push([r, `Camera "${r.name || '?'}": the channel must be a number from 1 to 64.`]);
+          else if (seen.has(r.channel)) problems.push([r, `Channel ${r.channel} is picked twice.`]);
+          seen.add(r.channel);
+        }
+      }
+      return problems;
+    }
+
+    let saveTimer;
+    function sync() {
+      collect();
+      const problems = validate();
+      document.querySelectorAll('.is-invalid').forEach((n) => n.classList.remove('is-invalid'));
+      const shown = problems.filter(([where]) => where === null || typeof where !== 'string' || touched.has(where));
+      for (const [where] of shown) {
+        if (typeof where === 'string') $(where).classList.add('is-invalid');
+        else if (where?.channelInput) where.channelInput.classList.add('is-invalid');
+      }
+      $('errors').replaceChildren(...shown.map(([, m]) => el('div', { textContent: m })));
+      if (problems.length) homebridge.disableSaveButton?.();
+      else homebridge.enableSaveButton?.();
+      $('client').style.display = $('profile').value === 'instaon' ? '' : 'none';
+      $('vaapi-row').style.display = $('encoder').value === 'h264_vaapi' ? '' : 'none';
+      $('all-help').style.display = cameraMode() === 'all' ? '' : 'none';
+      $('pick-help').style.display = $('add').style.display = cameraMode() === 'pick' ? '' : 'none';
+      $('cameras-summary').textContent = cameraMode() === 'all'
+        ? '(all on the DVR)'
+        : `(${rows.filter((r) => r.checked).length} picked)`;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => homebridge.updatePluginConfig(blocks), 150);
+    }
+
+    for (const k of [...TEXT, ...SECRET, ...SELECT, ...Object.keys(NUMBER), ...BOOL]) {
+      $(k).addEventListener('input', () => { touched.add(k); sync(); });
+      $(k).addEventListener('change', () => { touched.add(k); sync(); });
+    }
+    for (const r of document.querySelectorAll('input[name=cameraMode]')) r.addEventListener('change', () => { renderCameras(); sync(); });
+    for (const b of document.querySelectorAll('.reveal')) {
+      b.addEventListener('click', () => {
+        const input = $(b.dataset.for);
+        input.type = input.type === 'password' ? 'text' : 'password';
+        b.textContent = input.type === 'password' ? 'Show' : 'Hide';
+      });
+    }
+
+    // ------------------------------------------------------------------ cameras
+    function thumb(r) {
+      if (r.thumbnail) return el('img', { src: r.thumbnail, alt: `Channel ${r.channel}` });
+      const box = el('div', { className: 'nothumb text-muted', textContent: r.found ? 'No picture' : '' });
+      if (r.thumbnailError) box.title = r.thumbnailError;
+      return box;
+    }
+
+    function cameraRow(r) {
+      const pick = cameraMode() === 'pick';
+      const parts = [];
+      if (pick) {
+        const box = el('input', { type: 'checkbox', className: 'form-check-input', checked: r.checked });
+        box.addEventListener('change', () => { r.checked = box.checked; sync(); });
+        parts.push(box);
+      }
+      parts.push(thumb(r));
+      if (pick && !r.found) {
+        const ch = el('input', { type: 'number', min: 1, max: 64, step: 1, className: 'form-control form-control-sm ch', value: Number.isFinite(r.channel) ? r.channel : '' });
+        ch.title = 'Channel number on the DVR, starting at 1';
+        ch.addEventListener('input', () => { r.channel = ch.value === '' ? NaN : Number(ch.value); sync(); });
+        r.channelInput = ch;
+        parts.push(ch);
+      } else {
+        parts.push(el('span', { className: 'ch small', textContent: `ch ${r.channel}` }));
+      }
+      if (pick) {
+        const name = el('input', { type: 'text', className: 'form-control form-control-sm nm', value: r.name, placeholder: `Camera ${r.channel || ''}`.trim() });
+        name.addEventListener('input', () => { r.name = name.value; sync(); });
+        parts.push(name);
+      } else {
+        parts.push(el('span', { className: 'nm small', textContent: r.name }));
+      }
+      if (pick && !r.found) {
+        const remove = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm', textContent: 'Remove' });
+        remove.addEventListener('click', () => { rows = rows.filter((x) => x !== r); renderCameras(); sync(); });
+        parts.push(remove);
+        const src = el('input', { type: 'text', className: 'form-control form-control-sm', value: r.source, placeholder: 'Optional: an RTSP or HTTP URL to use instead of the DVR' });
+        src.addEventListener('input', () => { r.source = src.value; sync(); });
+        parts.push(el('div', { className: 'src' }, [src]));
+      }
+      return el(pick ? 'label' : 'div', { className: 'cam' }, parts);
+    }
+
+    function renderCameras() {
+      const pick = cameraMode() === 'pick';
+      const list = [];
+      const unused = [];
+      if (pick) {
+        for (const r of [...rows].sort((a, b) => (a.channel || 999) - (b.channel || 999))) {
+          (r.found && r.enabled === false && !r.checked ? unused : list).push(cameraRow(r));
+        }
+      } else if (lastResult) {
+        for (const c of lastResult.channels) {
+          const r = { ...c, found: true };
+          (c.enabled === false ? unused : list).push(cameraRow(r));
+        }
+      }
+      $('list').replaceChildren(...list);
+      $('unused').replaceChildren(...unused);
+      $('unused-box').style.display = unused.length ? '' : 'none';
+    }
+
+    function mergeFound(result) {
+      const fresh = rows.length === 0;
+      for (const c of result.channels) {
+        const row = rows.find((r) => r.channel === c.channel && !r.source.trim());
+        if (row) {
+          Object.assign(row, { found: true, enabled: c.enabled, thumbnail: c.thumbnail, thumbnailError: c.thumbnailError });
+          if (!row.name.trim()) row.name = c.name;
+        } else {
+          rows.push({ channel: c.channel, name: c.name, source: '', found: true, enabled: c.enabled,
+            thumbnail: c.thumbnail, thumbnailError: c.thumbnailError, checked: fresh && c.enabled !== false });
+        }
+      }
+    }
+
+    $('add').addEventListener('click', () => {
+      const used = new Set(rows.map((r) => r.channel));
+      let ch = 1;
+      while (used.has(ch)) ch++;
+      rows.push({ channel: ch, name: '', source: '', checked: true, found: false });
+      $('cameras-box').open = true;
+      renderCameras();
+      sync();
+    });
+
+    // ------------------------------------------------------------------ connect
+    $('connect').addEventListener('click', async () => {
+      for (const k of ['serial', 'username', 'password', 'clientUsername', 'clientUserkey']) touched.add(k);
+      sync();
+      $('connect').disabled = true;
+      $('result').replaceChildren();
+      $('status').textContent = 'Connecting to the DVR… this takes 10 to 30 seconds.';
+      try {
+        const result = await homebridge.request('/connect', block);
+        lastResult = result;
+        mergeFound(result);
+        const withCamera = result.channels.filter((c) => c.enabled !== false).length;
+        $('result').replaceChildren(el('div', { className: 'text-success',
+          textContent: `✓ Connected (${result.mode}, ${(result.ms / 1000).toFixed(1)} s) to ${result.model || 'the DVR'}: ` +
+            `${result.channels.length} channels, ${withCamera} with a camera.` }));
+        $('cameras-box').open = true;
+        renderCameras();
+        sync();
       } catch (err) {
-        $('status').textContent = '';
-        homebridge.toast.error(err?.message || String(err), 'Find cameras');
+        $('result').replaceChildren(el('div', { className: 'text-danger', textContent: `✗ ${err?.message || String(err)}` }));
       } finally {
-        $('find').disabled = false;
+        $('status').textContent = '';
+        $('connect').disabled = false;
       }
     });
 
-    $('apply').addEventListener('click', async () => {
-      const blocks = await configBlocks();
-      const config = blocks[0];
-      const found = new Set(rows.map((r) => r.channel));
-      // Cameras on channels the DVR didn't list (e.g. with a source URL) are kept as they are.
-      const kept = (Array.isArray(config.cameras) ? config.cameras : []).filter((c) => !found.has(Number(c.channel)));
-      const picked = rows
-        .filter((r) => r.box.checked)
-        .map((r) => ({ ...(r.existing ?? {}), name: r.name.value.trim() || `Camera ${r.channel}`, channel: r.channel }));
-      config.cameras = [...kept, ...picked].sort((a, b) => Number(a.channel) - Number(b.channel));
-      await homebridge.updatePluginConfig(blocks);
-      homebridge.toast.success(`${config.cameras.length} camera(s) set. Please press Save to keep them.`, 'Find cameras');
-    });
+    // (The Homebridge UI hides its own form for a custom page unless the page shows it.)
+    renderCameras();
+    sync();
   })();
 </script>

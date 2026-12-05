@@ -9,9 +9,7 @@
   "schema": {
     "type": "object",
     "required": [
-      "name",
-      "serial",
-      "cameras"
+      "name"
     ],
     "properties": {
       "name": {
@@ -87,6 +85,26 @@
         "title": "InstaOn client key",
         "type": "string"
       },
+      "cameraMode": {
+        "title": "Cameras",
+        "type": "string",
+        "default": "all",
+        "oneOf": [
+          {
+            "title": "All cameras on the DVR",
+            "enum": [
+              "all"
+            ]
+          },
+          {
+            "title": "Only the cameras listed below",
+            "enum": [
+              "pick"
+            ]
+          }
+        ],
+        "description": "With \"All\", every camera on the DVR is added at startup, named as on the DVR. A config that lists cameras but has no camera choice keeps only those."
+      },
       "cameras": {
         "title": "Cameras",
         "type": "array",
@@ -103,7 +121,7 @@
             },
             "channel": {
               "title": "DVR channel",
-              "description": "Starting at 1. The InstaOn app counts from 0, so its channel 0 is channel 1 here.",
+              "description": "Channel number on the DVR, starting at 1.",
               "type": "integer",
               "minimum": 1,
               "maximum": 64
@@ -219,9 +237,8 @@
     }
   },
   "layout": [
-    "name",
-    "serial",
     "profile",
+    "serial",
     "username",
     {
       "key": "password",
@@ -242,33 +259,58 @@
       ]
     },
     {
-      "key": "cameras",
-      "type": "array",
-      "orderable": false,
-      "buttonText": "Add camera",
+      "type": "fieldset",
+      "title": "Cameras",
+      "expandable": true,
+      "expanded": false,
       "items": [
-        "cameras[].name",
-        "cameras[].channel",
-        "cameras[].source"
+        "cameraMode",
+        {
+          "key": "cameras",
+          "type": "array",
+          "orderable": false,
+          "buttonText": "Add camera",
+          "condition": {
+            "functionBody": "return model.cameraMode === 'pick';"
+          },
+          "items": [
+            "cameras[].name",
+            {
+              "key": "cameras[].channel",
+              "type": "number"
+            },
+            "cameras[].source"
+          ]
+        }
       ]
     },
-    "encoder",
     "hdLive",
-    "maxBitrate",
     {
       "type": "fieldset",
       "title": "Advanced",
       "expandable": true,
       "items": [
-        "mode",
-        "ffmpegPath",
+        "encoder",
         "vaapiDevice",
-        "tunnelPort",
-        "minBitrate",
-        "hdMinBitrate",
-        "hdMinWidth",
-        "snapshotMaxAge",
-        "snapshotRefreshInterval",
+        {
+          "key": "maxBitrate",
+          "type": "number"
+        },
+        "mode",
+        {
+          "key": "snapshotMaxAge",
+          "type": "number"
+        },
+        {
+          "key": "snapshotRefreshInterval",
+          "type": "number"
+        },
+        "ffmpegPath",
+        {
+          "key": "tunnelPort",
+          "type": "number"
+        },
+        "name",
         "debugTunnel",
         "debugFfmpeg"
       ]
