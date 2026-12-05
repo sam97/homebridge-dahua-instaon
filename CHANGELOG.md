@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-06)
 
 - **A simpler settings page.** Connection first (cloud, serial, login, client identity), then the
   cameras and an Advanced section, both folded. Number boxes instead of sliders.
