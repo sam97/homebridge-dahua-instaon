@@ -14,17 +14,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: homebridge-dahua-instaon
-      # Until dahua-instaon-p2p is on npm, the plugin uses it from a sibling checkout.
-      - uses: actions/checkout@v4
-        with:
-          repository: sam97/dahua-instaon-p2p
-          path: dahua-instaon-p2p
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - name: Build the library
-        working-directory: dahua-instaon-p2p
-        run: npx -y pnpm@10 install --frozen-lockfile && npx -y pnpm@10 run build
       - name: Install
         working-directory: homebridge-dahua-instaon
         run: npm ci
