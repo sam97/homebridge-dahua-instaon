@@ -21,7 +21,8 @@
     "homebridge-ui",
     "config.schema.json",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || ^26.0.0",
@@ -29,6 +30,7 @@
   },
   "keywords": [
     "homebridge-plugin",
+    "supports-hap",
     "homekit",
     "camera",
     "dahua",
