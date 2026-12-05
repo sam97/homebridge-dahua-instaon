@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-05)
 
 First public release, built on the [dahua-instaon-p2p](https://github.com/sam97/dahua-instaon-p2p)
 library.
