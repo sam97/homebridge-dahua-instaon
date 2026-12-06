@@ -1,7 +1,7 @@
 {
   "name": "homebridge-dahua-instaon",
   "displayName": "Dahua InstaOn DVR",
-  "version": "0.2.0",
+  "version": "0.3.0-dev.0",
   "description": "HomeKit cameras for CP Plus (InstaOn) and Dahua DVRs over the vendor's P2P cloud, with a built-in tunnel and HEVC support.",
   "license": "MIT",
   "author": "Abdul Haseeb",

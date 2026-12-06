@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Video doorbell.** Cameras on the channels in `doorbellChannels` are shown in the Home app as
+  video doorbells. A program on the same computer rings one with `POST /ring` on 127.0.0.1
+  (`doorbellPort`, 8590 by default), and the ring's snapshot is taken at that moment instead of
+  coming from the cache. Rings within 5 s count as one; requests from web pages are refused.
 - **Fixed: cameras with an HTTP source URL.** FFmpeg was always given the RTSP transport option,
   which it refuses for an HTTP input, so their snapshots and live view failed.
 

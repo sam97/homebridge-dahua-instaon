@@ -51,6 +51,10 @@ export interface PluginConfig {
   cameraMode: CameraMode;
   /** In 'pick' mode, the cameras to show. Ignored in 'all' mode. */
   cameras: CameraConfig[];
+  /** Channels whose camera is shown as a video doorbell, rung through the ring trigger. */
+  doorbellChannels: number[];
+  /** Port of the ring trigger on 127.0.0.1 (only listened on when there is a doorbell). */
+  doorbellPort: number;
   /** Settings from homebridge-instaon that no longer do anything. */
   retired: string[];
 }
@@ -72,6 +76,13 @@ function num(value: unknown, fallback: number, min: number, max: number): number
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+/** A channel list from the settings: [1, 2], ["1"] or "1, 2". Keeps channels 1-64, once each, in order. */
+function channels(value: unknown): number[] {
+  const items = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[\s,]+/) : [value];
+  const valid = items.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 64);
+  return [...new Set(valid)].sort((a, b) => a - b);
 }
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -134,6 +145,8 @@ export function parseConfig(raw: PlatformConfig, bundledFfmpeg?: string): Plugin
     // keeps exactly those; a new one gets every camera on the DVR.
     cameraMode: oneOf<CameraMode>(raw.cameraMode, ['all', 'pick'], cameras.length ? 'pick' : 'all'),
     cameras,
+    doorbellChannels: channels(raw.doorbellChannels),
+    doorbellPort: num(raw.doorbellPort, 8590, 1, 65535),
     retired: RETIRED.filter((k) => raw[k] !== undefined),
   };
 }

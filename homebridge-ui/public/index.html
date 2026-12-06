@@ -94,6 +94,26 @@
     </div>
   </div>
 
+  <details id="doorbell-box" class="card card-body mb-3">
+    <summary class="h6 mb-0">Doorbell <span id="doorbell-summary" class="text-muted small"></span></summary>
+    <div class="row mt-3">
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="doorbellChannels">Doorbell cameras (DVR channels)</label>
+        <input id="doorbellChannels" class="form-control" placeholder="e.g. 1, or 1, 2">
+      </div>
+      <div class="col-sm-6 mb-2">
+        <label class="form-label" for="doorbellPort">Ring trigger port</label>
+        <input id="doorbellPort" type="number" class="form-control" min="1" max="65535" step="1" placeholder="8590">
+      </div>
+      <div class="col-12 form-text small text-muted">
+        These cameras are shown in the Home app as video doorbells. A program on this computer (for
+        example a chime detector, or <code>curl -X POST http://127.0.0.1:8590/ring</code>) rings one,
+        and the Home app shows the ring with a snapshot taken at that moment. Only programs on this
+        computer can ring: the trigger listens on 127.0.0.1.
+      </div>
+    </div>
+  </details>
+
   <details class="card card-body mb-3">
     <summary class="h6 mb-0">Advanced</summary>
     <div class="row mt-3">
@@ -194,8 +214,14 @@
     const TEXT = ['serial', 'username', 'clientUsername', 'name', 'ffmpegPath', 'vaapiDevice'];
     const SECRET = ['password', 'clientUserkey'];
     const SELECT = ['profile', 'mode', 'encoder', 'audioCodec'];
-    const NUMBER = { maxBitrate: [100, 8000], audioGain: [0, 30], snapshotMaxAge: [5, 3600], snapshotRefreshInterval: [0, 86400], tunnelPort: [0, 65535] };
+    const NUMBER = { maxBitrate: [100, 8000], audioGain: [0, 30], snapshotMaxAge: [5, 3600], snapshotRefreshInterval: [0, 86400], tunnelPort: [0, 65535], doorbellPort: [1, 65535] };
     const BOOL = ['hdLive', 'audio', 'debugTunnel', 'debugFfmpeg'];
+    // "1, 2" -> [1, 2]; null when something isn't a channel number.
+    const parseChannels = (text) => {
+      const parts = text.split(/[\s,]+/).filter(Boolean);
+      const nums = parts.map(Number);
+      return nums.every((n) => Number.isInteger(n) && n >= 1 && n <= 64) ? [...new Set(nums)].sort((a, b) => a - b) : null;
+    };
 
     // The plugin's block as saved (or a new one); keys this page doesn't manage are kept as they are.
     const blocks = await homebridge.getPluginConfig();
@@ -222,6 +248,7 @@
     $('audio').checked = block.audio === true;
     $('debugTunnel').checked = Boolean(block.debugTunnel);
     $('debugFfmpeg').checked = Boolean(block.debugFfmpeg);
+    $('doorbellChannels').value = Array.isArray(block.doorbellChannels) ? block.doorbellChannels.join(', ') : '';
     const initialMode = block.cameraMode ?? (rows.length ? 'pick' : 'all');
     $(`mode-${initialMode}`).checked = true;
 
@@ -238,6 +265,8 @@
       for (const k of Object.keys(NUMBER)) set(k, $(k).value === '' ? undefined : Number($(k).value));
       block.hdLive = $('hdLive').checked;
       for (const k of ['audio', 'debugTunnel', 'debugFfmpeg']) set(k, $(k).checked || undefined);
+      const bells = parseChannels($('doorbellChannels').value);
+      if (bells) set('doorbellChannels', bells.length ? bells : undefined);
       block.cameraMode = cameraMode();
       if (cameraMode() === 'pick') {
         block.cameras = rows.filter((r) => r.checked).map((r) => ({
@@ -268,6 +297,9 @@
         if (v !== '' && !(Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max)) {
           problems.push([k, `${$(k).labels[0].textContent}: a whole number from ${min} to ${max}.`]);
         }
+      }
+      if (!parseChannels($('doorbellChannels').value)) {
+        problems.push(['doorbellChannels', 'Doorbell cameras: channel numbers from 1 to 64, separated by commas.']);
       }
       if (cameraMode() === 'pick') {
         const picked = rows.filter((r) => r.checked);
@@ -302,12 +334,14 @@
       $('cameras-summary').textContent = cameraMode() === 'all'
         ? '(all on the DVR)'
         : `(${rows.filter((r) => r.checked).length} picked)`;
+      const bells = parseChannels($('doorbellChannels').value) ?? [];
+      $('doorbell-summary').textContent = bells.length ? `(channel ${bells.join(', ')})` : '(off)';
       soundNote();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => homebridge.updatePluginConfig(blocks), 150);
     }
 
-    for (const k of [...TEXT, ...SECRET, ...SELECT, ...Object.keys(NUMBER), ...BOOL]) {
+    for (const k of [...TEXT, ...SECRET, ...SELECT, ...Object.keys(NUMBER), ...BOOL, 'doorbellChannels']) {
       $(k).addEventListener('input', () => { touched.add(k); sync(); });
       $(k).addEventListener('change', () => { touched.add(k); sync(); });
     }

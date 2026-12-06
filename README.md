@@ -27,6 +27,8 @@ view, **H.265 (HEVC) cameras included**: the plugin converts them to the H.264 t
   bundled FFmpeg or Opus with most system builds.
 - **Hardware encoding** with VAAPI (Intel/AMD) or V4L2 (Raspberry Pi, experimental), or software
   libx264.
+- **Video doorbell** (optional): a camera can be shown as a doorbell, rung by a program on the
+  same computer, with a snapshot taken at the moment of the ring.
 - **Your own sources:** any camera can use an RTSP or HTTP URL instead of the DVR, for example from
   go2rtc.
 
@@ -84,9 +86,31 @@ permissions and backups private, as for any camera plugin.
 | `audioGain` | `0` | Boost for quiet microphones, in dB (0 to 30). |
 | `maxBitrate` | `2500` | Highest live bitrate sent to HomeKit (kbps). |
 | `cameras[].source` | | With `pick`: an RTSP or HTTP URL to use for this camera instead of the DVR. |
+| `doorbellChannels` | | DVR channels whose camera is shown as a video doorbell, e.g. `[1]`. |
+| `doorbellPort` | `8590` | The doorbell ring trigger's port on 127.0.0.1. |
 | `tunnelPort` | `0` | The tunnel's local port on 127.0.0.1 (0 = automatic). It is never exposed on your network. |
 | `ffmpegPath` | | A specific FFmpeg binary. |
 | `debugTunnel` | `false` | Log the tunnel's protocol messages. Keys and passwords are always hidden. |
+
+## Doorbell
+A camera can be shown in the Home app as a **video doorbell**: list its channel in
+`doorbellChannels` (settings page → *Doorbell*). The plugin then listens on **127.0.0.1** only, and
+a program on the same computer rings it:
+```bash
+curl -X POST http://127.0.0.1:8590/ring             # the only doorbell
+curl -X POST 'http://127.0.0.1:8590/ring?channel=1' # with several doorbells
+curl http://127.0.0.1:8590/doorbells                # lists them
+```
+A ring starts a fresh snapshot at once, so the picture in the notification shows that moment (it
+comes about 2.5 s after the ring). Rings within 5 s of each other count as one. Requests from web
+pages are refused, so a website open in a browser can't ring.
+
+The ring comes from outside the plugin: for example a chime detector listening to a microphone, a
+button, or an automation. **Notifications need a home hub** (Apple TV or HomePod): without one,
+iOS may not show the ring at all.
+
+Turning a camera into a doorbell (or back) keeps its pairing. If the Home app still shows it as a
+plain camera, please force-quit the Home app, or as a last resort remove the bridge and add it again.
 
 ## Bandwidth and CPU
 - **Idle:** the P2P session sends a small heartbeat every few seconds, a few MB a month.

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { captureKeyframe } from 'dahua-instaon-p2p';
 import bundledFfmpeg from 'ffmpeg-for-homebridge';
-import type { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig } from 'homebridge';
+import type { API, DoorbellController, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig } from 'homebridge';
 
 import { chooseAudioCodec, probeAudioEncoders, type LiveAudioCodec } from './camera/audio.js';
 import { CameraStreamingDelegate } from './camera/streamingDelegate.js';
@@ -16,17 +16,25 @@ import { credentialsOf, missingCredentials } from './config/credentials.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { homeKitName, planAutoCameras } from './discovery/auto.js';
 import { readDvr, type ChannelInfo } from './discovery/dvrHttp.js';
+import { RingServer, type RingReply } from './doorbell/trigger.js';
 import { TunnelLease } from './tunnel/lease.js';
 import { LibraryTunnel } from './tunnel/tunnel.js';
 
 interface CameraRuntime {
+  name: string;
+  channel: number;
   snapshots: SnapshotCache;
   delegate: CameraStreamingDelegate;
+  /** Set when the camera is shown as a video doorbell. */
+  doorbell?: DoorbellController;
+  lastRing: number;
 }
 
 const MANUFACTURER = { instaon: 'CP Plus / InstaOn', easy4ip: 'Dahua / Easy4ip' } as const;
 const RETRY_DISCOVERY_MS = 15 * 60_000;
 const DVR_HTTP_PORT = 80;
+/** A doorbell rung again within this time counts as the same ring. */
+const RING_COOLDOWN_MS = 5000;
 
 /**
  * One P2P session to the DVR (the library's tunnel), shared by every camera: each RTSP client
@@ -40,6 +48,7 @@ export class DvrPlatform implements DynamicPlatformPlugin {
   private readonly cached = new Map<string, PlatformAccessory>();
   private readonly runtimes = new Map<string, CameraRuntime>();
   private tunnel?: LibraryTunnel;
+  private ringServer?: RingServer;
   private stopping = false;
   /** The codec for live-view sound, decided once at startup (null: no sound). */
   private liveAudio: LiveAudioCodec | null = null;
@@ -93,6 +102,8 @@ export class DvrPlatform implements DynamicPlatformPlugin {
       await this.tunnel.start();
     }
 
+    await this.startRingTrigger();
+
     if (this.config.cameraMode === 'all') {
       this.launchAll(credentials);
       return;
@@ -113,6 +124,64 @@ export class DvrPlatform implements DynamicPlatformPlugin {
       this.log.info(`Removing ${stale.length} camera(s) no longer in the config: ${stale.map((a) => a.displayName).join(', ')}`);
       this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
     }
+  }
+
+  /** Listens for rings on 127.0.0.1 when a camera is a doorbell. A port in use only costs the trigger. */
+  private async startRingTrigger(): Promise<void> {
+    const channels = this.config.doorbellChannels;
+    if (!channels.length) {
+      return;
+    }
+    if (this.config.cameraMode === 'pick') {
+      const missing = channels.filter((ch) => !this.config.cameras.some((c) => c.channel === ch));
+      if (missing.length) {
+        this.log.warn(`Doorbell channel(s) ${missing.join(', ')} are not among the picked cameras, so they can't ring.`);
+      }
+    }
+    this.ringServer = new RingServer(this.log, this.config.doorbellPort, (ch) => this.ring(ch), () => this.doorbells()
+      .map((r) => ({ channel: r.channel, name: r.name })));
+    try {
+      const port = await this.ringServer.start();
+      this.log.info(`Doorbell ring trigger at http://127.0.0.1:${port}/ring (channel(s) ${channels.join(', ')}).`);
+    } catch (err) {
+      this.ringServer = undefined;
+      this.log.error(`Doorbell ring trigger could not start on port ${this.config.doorbellPort}: ` +
+        `${(err as Error).message}. The cameras work; please choose another doorbell port.`);
+    }
+  }
+
+  private doorbells(): CameraRuntime[] {
+    return [...this.runtimes.values()].filter((r) => r.doorbell).sort((a, b) => a.channel - b.channel);
+  }
+
+  /** Rings a doorbell: a fresh snapshot is started first, so the notification's picture shows the moment. */
+  private ring(channel: number | undefined): RingReply {
+    const bells = this.doorbells();
+    let bell: CameraRuntime | undefined;
+    if (channel === undefined) {
+      if (bells.length !== 1) {
+        return bells.length
+          ? { status: 400, body: { ok: false, error: `${bells.length} doorbells: please add ?channel=N` } }
+          : { status: 404, body: { ok: false, error: 'no doorbell camera is set up (yet)' } };
+      }
+      bell = bells[0];
+    } else {
+      bell = bells.find((r) => r.channel === channel);
+      if (!bell) {
+        return { status: 404, body: { ok: false, error: `no doorbell camera on channel ${channel}` } };
+      }
+    }
+
+    const now = Date.now();
+    const reply = { ok: true, channel: bell.channel, camera: bell.name };
+    if (now - bell.lastRing < RING_COOLDOWN_MS) {
+      return { status: 200, body: { ...reply, ignored: `rang ${Math.round((now - bell.lastRing) / 1000)} s ago` } };
+    }
+    bell.lastRing = now;
+    bell.snapshots.fresh();
+    bell.doorbell!.ringDoorbell();
+    this.log.info(`[${bell.name} (ch ${bell.channel})] Doorbell rang`);
+    return { status: 200, body: reply };
   }
 
   /** The UUID scheme is kept from homebridge-instaon, so cameras keep their HomeKit identity. */
@@ -251,17 +320,22 @@ export class DvrPlatform implements DynamicPlatformPlugin {
     const snapshots = new SnapshotCache(this.log, label, this.config, source, lease, stagger);
     const delegate = new CameraStreamingDelegate(this.api, this.log, label, this.config, source, lease, snapshots, this.liveAudio);
 
-    const controller = new this.api.hap.CameraController({
+    const options = {
       cameraStreamCount: 1, // one live view per camera (it shares the lease with snapshots)
       delegate,
       streamingOptions: delegate.streamingOptions(),
-    });
+    };
+    // HAP moves a camera to a doorbell and back in place: the pairing and the camera stay.
+    const isDoorbell = this.config.doorbellChannels.includes(camera.channel);
+    const doorbell = isDoorbell ? new this.api.hap.DoorbellController(options) : undefined;
+    const controller = doorbell ?? new this.api.hap.CameraController(options);
     delegate.controller = controller;
 
     let accessory = this.cached.get(uuid);
     const isNew = !accessory;
     if (!accessory) {
-      accessory = new this.api.platformAccessory(camera.name, uuid, this.api.hap.Categories.CAMERA);
+      const { Categories } = this.api.hap;
+      accessory = new this.api.platformAccessory(camera.name, uuid, isDoorbell ? Categories.VIDEO_DOORBELL : Categories.CAMERA);
     }
     accessory.context.channel = camera.channel;
     accessory.context.source = Boolean(camera.source);
@@ -282,15 +356,15 @@ export class DvrPlatform implements DynamicPlatformPlugin {
     accessory.configureController(controller);
 
     if (isNew) {
-      this.log.info(`Adding camera ${label}`);
+      this.log.info(`Adding ${isDoorbell ? 'doorbell' : 'camera'} ${label}`);
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
       this.cached.set(uuid, accessory);
     } else {
-      this.log.info(`Restoring camera ${label}`);
+      this.log.info(`Restoring ${isDoorbell ? 'doorbell' : 'camera'} ${label}`);
       this.api.updatePlatformAccessories([accessory]);
     }
 
-    return { snapshots, delegate };
+    return { name: camera.name, channel: camera.channel, snapshots, delegate, doorbell, lastRing: 0 };
   }
 
   private async shutdown(): Promise<void> {
@@ -303,6 +377,7 @@ export class DvrPlatform implements DynamicPlatformPlugin {
         return r.delegate.stopAll();
       }),
       this.tunnel?.stop(),
+      this.ringServer?.stop(),
     ]);
   }
 }

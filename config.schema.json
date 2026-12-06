@@ -135,6 +135,23 @@
           }
         }
       },
+      "doorbellChannels": {
+        "title": "Doorbell cameras (DVR channels)",
+        "description": "These cameras are shown as video doorbells. A program on this computer rings one with POST http://127.0.0.1:<port>/ring?channel=N, and the Home app shows the ring with a fresh snapshot.",
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        }
+      },
+      "doorbellPort": {
+        "title": "Doorbell ring trigger port (127.0.0.1 only)",
+        "type": "integer",
+        "default": 8590,
+        "minimum": 1,
+        "maximum": 65535
+      },
       "encoder": {
         "title": "H.264 encoder",
         "type": "string",
@@ -325,6 +342,19 @@
     },
     "hdLive",
     "audio",
+    {
+      "type": "fieldset",
+      "title": "Doorbell",
+      "expandable": true,
+      "expanded": false,
+      "items": [
+        "doorbellChannels",
+        {
+          "key": "doorbellPort",
+          "type": "number"
+        }
+      ]
+    },
     {
       "type": "fieldset",
       "title": "Advanced",

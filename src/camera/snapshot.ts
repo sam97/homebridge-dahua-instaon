@@ -8,6 +8,11 @@ import { onLines, redact, terminate } from './process.js';
 import { inputArgs, type StreamSource } from './source.js';
 
 const GRAB_TIMEOUT_MS = 10_000;
+/**
+ * After a ring, how long a snapshot request waits for the picture of that moment before taking
+ * the older one. HAP warns at 8 s, and a main-stream grab takes ~2.5 s.
+ */
+const FRESH_WAIT_MS = 5000;
 
 /**
  * Splits a concatenated MJPEG byte stream (ffmpeg `-f image2pipe -c:v mjpeg`) into JPEGs.
@@ -54,6 +59,8 @@ export class SnapshotCache {
   private abortGrab: () => void = () => {};
   private stopped = false;
   private failures = 0;
+  /** A ring asked for a picture of "now", and none has arrived yet. */
+  private freshPending = false;
 
   constructor(
     private readonly log: Logging,
@@ -86,9 +93,29 @@ export class SnapshotCache {
   update(jpeg: Buffer): void {
     this.image = jpeg;
     this.at = Date.now();
+    this.freshPending = false;
+  }
+
+  /**
+   * A ring: starts a grab now, so that the snapshot iOS asks for next shows this moment rather
+   * than a cached picture. While live view runs, its next frame does the same.
+   */
+  fresh(): void {
+    this.freshPending = true;
+    if (!this.lease.liveActive) {
+      void this.refresh();
+    }
   }
 
   async get(): Promise<Buffer> {
+    if (this.freshPending) {
+      const fresh = await this.waitForUpdate(FRESH_WAIT_MS, () => !this.refreshing && !this.lease.liveActive);
+      this.freshPending = false;
+      if (fresh) {
+        return fresh;
+      }
+    }
+
     const age = Date.now() - this.at;
     if (this.image && age < this.config.snapshotMaxAge * 1000) {
       return this.image;
@@ -204,7 +231,8 @@ export class SnapshotCache {
     }
   }
 
-  private waitForUpdate(timeoutMs: number): Promise<Buffer | undefined> {
+  /** Resolves with the next new picture, or undefined after `timeoutMs` or once `giveUp()` says none is coming. */
+  private waitForUpdate(timeoutMs: number, giveUp: () => boolean = () => false): Promise<Buffer | undefined> {
     const since = this.at;
     return new Promise((resolve) => {
       const deadline = Date.now() + timeoutMs;
@@ -212,7 +240,7 @@ export class SnapshotCache {
         if (this.at > since && this.image) {
           clearInterval(tick);
           resolve(this.image);
-        } else if (Date.now() >= deadline) {
+        } else if (Date.now() >= deadline || giveUp()) {
           clearInterval(tick);
           resolve(undefined);
         }

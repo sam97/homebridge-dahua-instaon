@@ -85,3 +85,12 @@ test('camera mode: listed cameras mean "pick", none means "all"', () => {
   assert.equal(usesDvr(parseConfig({ ...base, cameraMode: 'all' })), true);
   assert.equal(usesDvr(parseConfig({ ...base, cameras: [{ name: 'U', channel: 9, source: 'rtsp://x/y' }] })), false);
 });
+
+test('doorbell channels: a list, numbers as text or one number; port defaults to 8590', () => {
+  assert.deepEqual(parseConfig(raw({})).doorbellChannels, []);
+  assert.equal(parseConfig(raw({})).doorbellPort, 8590);
+  assert.deepEqual(parseConfig(raw({ doorbellChannels: [2, '1', 2, 0, 99, 'x'] })).doorbellChannels, [1, 2]);
+  assert.deepEqual(parseConfig(raw({ doorbellChannels: '3, 1' })).doorbellChannels, [1, 3]);
+  assert.deepEqual(parseConfig(raw({ doorbellChannels: 1 })).doorbellChannels, [1]);
+  assert.equal(parseConfig(raw({ doorbellPort: 70000 })).doorbellPort, 65535);
+});
