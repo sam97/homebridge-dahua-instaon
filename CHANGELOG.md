@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Settings page: a placeholder for a missing camera picture.** A camera icon with "Press Connect"
+  (cameras added by hand) or "No picture" (with the reason on hover), instead of a blank box.
 - **Fixed: cameras with an HTTP source URL.** FFmpeg was always given the RTSP transport option,
   which it refuses for an HTTP input, so their snapshots and live view failed.
 

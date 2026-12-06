@@ -173,7 +173,8 @@
   #app summary { cursor: pointer; }
   .cam { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); flex-wrap: wrap; }
   .cam img, .cam .nothumb { width: 128px; height: 72px; object-fit: cover; border-radius: 4px; flex: none; background: rgba(127, 127, 127, 0.15); }
-  .cam .nothumb { display: flex; align-items: center; justify-content: center; font-size: 0.7rem; text-align: center; }
+  .cam .nothumb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; font-size: 0.7rem; line-height: 1.1; text-align: center; opacity: 0.75; }
+  .cam .nothumb svg { width: 26px; height: 26px; }
   .cam .ch { width: 4.5rem; flex: none; }
   .cam .nm { flex: 1 1 10rem; min-width: 8rem; }
   .cam .snd { flex: none; cursor: help; }
@@ -321,10 +322,31 @@
     }
 
     // ------------------------------------------------------------------ cameras
+    // A muted camera outline, for a camera whose picture isn't available.
+    function cameraIcon() {
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '1.6');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+      const body = document.createElementNS(NS, 'rect');
+      for (const [k, v] of Object.entries({ x: 2.5, y: 6.5, width: 13, height: 11, rx: 2 })) body.setAttribute(k, String(v));
+      const lens = document.createElementNS(NS, 'path');
+      lens.setAttribute('d', 'M15.5 10.5l6-3.5v10l-6-3.5z');
+      svg.append(body, lens);
+      return svg;
+    }
+
     function thumb(r) {
       if (r.thumbnail) return el('img', { src: r.thumbnail, alt: `Channel ${r.channel}` });
-      const box = el('div', { className: 'nothumb text-muted', textContent: r.found ? 'No picture' : '' });
-      if (r.thumbnailError) box.title = r.thumbnailError;
+      const caption = r.found ? 'No picture' : 'Press Connect';
+      const box = el('div', { className: 'nothumb text-muted' }, [cameraIcon(), el('span', { textContent: caption })]);
+      box.title = r.found
+        ? `No picture from this channel${r.thumbnailError ? `: ${r.thumbnailError}` : ''}`
+        : 'Press Connect to see a picture from this camera';
       return box;
     }
 
