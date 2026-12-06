@@ -1,6 +1,11 @@
 import type { LibraryTunnel } from '../tunnel/tunnel.js';
 
 /** Where a camera's video comes from: the DVR through the tunnel, or a URL of the user's. */
+/** FFmpeg's input options for `url`: RTSP over TCP for rtsp(s)://, nothing for an HTTP source. */
+export function inputArgs(url: string): string[] {
+  return [...(/^rtsps?:\/\//i.test(url) ? ['-rtsp_transport', 'tcp'] : []), '-i', url];
+}
+
 export interface StreamSource {
   readonly ready: boolean;
   readonly state: string;

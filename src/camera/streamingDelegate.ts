@@ -22,7 +22,7 @@ import type { TunnelLease } from '../tunnel/lease.js';
 import { audioOutputArgs, missingAudio, type LiveAudioCodec } from './audio.js';
 import { onLines, redact, terminate } from './process.js';
 import { JpegSplitter, type SnapshotCache } from './snapshot.js';
-import type { StreamSource } from './source.js';
+import { inputArgs, type StreamSource } from './source.js';
 
 // Both DVR streams carry a 16:9 picture: main is 2560x1440, the substream squeezes it into
 // 720x576 (non-square pixels, no SAR flag). Output is always 16:9 square-pixel, capped here.
@@ -414,8 +414,7 @@ export class CameraStreamingDelegate implements HapStreamingDelegate {
       // time-to-first-frame.
       '-analyzeduration', '1000000', '-probesize', '500000',
       '-fflags', '+genpts',
-      '-rtsp_transport', 'tcp',
-      '-i', this.source.url(plan.hd ? 0 : 1),
+      ...inputArgs(this.source.url(plan.hd ? 0 : 1)),
     ];
 
     const encode = encoderArgs(this.config.encoder, { width, height, profile, level });

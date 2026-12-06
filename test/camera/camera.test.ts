@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { redact } from '../../src/camera/process.js';
 import { JpegSplitter } from '../../src/camera/snapshot.js';
-import { DvrSource, UrlSource } from '../../src/camera/source.js';
+import { DvrSource, inputArgs, UrlSource } from '../../src/camera/source.js';
 import { encoderArgs } from '../../src/camera/streamingDelegate.js';
 import type { LibraryTunnel } from '../../src/tunnel/tunnel.js';
 
@@ -66,4 +66,9 @@ test('a camera added while the tunnel is up hears "ready" at once, and again on 
   assert.equal(calls, 1);
   (tunnel as unknown as InstanceType<typeof EventEmitter>).emit('ready');
   assert.equal(calls, 2);
+});
+
+test('FFmpeg gets the RTSP transport option for RTSP sources only', () => {
+  assert.deepEqual(inputArgs('rtsp://u:p@127.0.0.1:1554/x'), ['-rtsp_transport', 'tcp', '-i', 'rtsp://u:p@127.0.0.1:1554/x']);
+  assert.deepEqual(inputArgs('http://127.0.0.1/cam.jpg'), ['-i', 'http://127.0.0.1/cam.jpg']);
 });

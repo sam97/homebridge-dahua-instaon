@@ -5,7 +5,7 @@ import type { Logging } from 'homebridge';
 import type { PluginConfig } from '../config/config.js';
 import type { TunnelLease } from '../tunnel/lease.js';
 import { onLines, redact, terminate } from './process.js';
-import type { StreamSource } from './source.js';
+import { inputArgs, type StreamSource } from './source.js';
 
 const GRAB_TIMEOUT_MS = 10_000;
 
@@ -145,8 +145,7 @@ export class SnapshotCache {
     const started = Date.now();
     const args = [
       '-hide_banner', '-nostdin', '-loglevel', 'error',
-      '-rtsp_transport', 'tcp',
-      '-i', this.source.url(0),
+      ...inputArgs(this.source.url(0)),
       '-frames:v', '1', '-an',
       '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3',
       'pipe:1',

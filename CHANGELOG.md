@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: cameras with an HTTP source URL.** FFmpeg was always given the RTSP transport option,
+  which it refuses for an HTTP input, so their snapshots and live view failed.
+
 ## 0.2.0 (2026-12-06)
 
 - **A simpler settings page.** Connection first (cloud, serial, login, client identity), then the
