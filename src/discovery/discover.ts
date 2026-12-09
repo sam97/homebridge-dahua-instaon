@@ -1,6 +1,6 @@
 import { captureKeyframe, openTunnel, type AudioTrack, type Tunnel, type TunnelOptions } from 'dahua-instaon-p2p';
 
-import type { PluginConfig } from '../config/config.js';
+import type { DvrConfig } from '../config/config.js';
 import { credentialsOf, missingCredentials } from '../config/credentials.js';
 import { readDvr, type ChannelInfo, type Connect, type Login } from './dvrHttp.js';
 import { explainConnectError } from './explain.js';
@@ -63,7 +63,7 @@ async function eachLimited<T>(items: T[], limit: number, fn: (item: T) => Promis
  * HTTP API for the model, channel count, names and (on NVRs) which channels have a camera, takes
  * a sub-stream thumbnail of each of those, and closes the session.
  */
-export async function discoverCameras(config: PluginConfig, o: DiscoverOptions = {}): Promise<DiscoveryResult> {
+export async function discoverCameras(config: DvrConfig, ffmpegPath: string, o: DiscoverOptions = {}): Promise<DiscoveryResult> {
   const creds = credentialsOf(config);
   const problems = [
     ...(!/^\w{8,}$/.test(config.serial) ? ['the DVR serial number'] : []),
@@ -102,7 +102,7 @@ export async function discoverCameras(config: PluginConfig, o: DiscoverOptions =
             user: login.username, pass: login.password, channel: c.channel, subtype: 1, timeoutMs: 8000,
           });
           c.sound = describeSound(audio);
-          c.thumbnail = `data:image/jpeg;base64,${(await toJpeg(frame, config.ffmpegPath)).toString('base64')}`;
+          c.thumbnail = `data:image/jpeg;base64,${(await toJpeg(frame, ffmpegPath)).toString('base64')}`;
         } catch (err) {
           c.thumbnailError = (err as Error).message;
         }

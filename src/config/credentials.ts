@@ -1,4 +1,4 @@
-import type { PluginConfig } from './config.js';
+import type { DvrConfig } from './config.js';
 
 export interface Credentials {
   /** Device login. */
@@ -13,7 +13,7 @@ export interface Credentials {
  * The credentials, which come only from the plugin's settings in config.json.
  * They only ever go to the library and into FFmpeg's RTSP URL: never log them.
  */
-export function credentialsOf(config: PluginConfig): Credentials {
+export function credentialsOf(config: DvrConfig): Credentials {
   return {
     username: config.username,
     password: config.password,
@@ -23,7 +23,7 @@ export function credentialsOf(config: PluginConfig): Credentials {
 }
 
 /** What is missing for the cameras that go through the DVR (names only, never values). */
-export function missingCredentials(config: PluginConfig, c: Credentials): string[] {
+export function missingCredentials(config: DvrConfig, c: Credentials): string[] {
   const missing: string[] = [];
   if (!c.username || !c.password) {
     missing.push('the DVR login (username and password)');

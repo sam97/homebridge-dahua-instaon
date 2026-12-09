@@ -60,7 +60,7 @@ const ROUTES: Routes = {
 const config = (o: Record<string, unknown> = {}) => parseConfig({
   platform: 'InstaOnDVR', serial: 'ABCDEFGH12345678', username: 'admin', password: 'pw',
   clientUsername: 'cu', clientUserkey: 'ck', cameras: [], ...o,
-} as PlatformConfig, '/bundled/ffmpeg');
+} as PlatformConfig, '/bundled/ffmpeg').dvrs[0];
 
 function fakeTunnel() {
   const state = { closed: '', opts: undefined as TunnelOptions | undefined, ports: [] as number[] };
@@ -81,7 +81,7 @@ function fakeTunnel() {
 test('discovery lists the channels, with thumbnails of those that have a camera, and closes the session', async () => {
   const { state, open } = fakeTunnel();
   const captured: number[] = [];
-  const result = await discoverCameras(config(), {
+  const result = await discoverCameras(config(), 'ffmpeg', {
     open,
     capture: (async (_t: Tunnel, o: { channel: number }) => {
       captured.push(o.channel);
@@ -110,7 +110,7 @@ test('discovery lists the channels, with thumbnails of those that have a camera,
 
 test('discovery asks for what is missing before connecting', async () => {
   const { state, open } = fakeTunnel();
-  await assert.rejects(discoverCameras(config({ serial: '', clientUserkey: '' }), { open }),
+  await assert.rejects(discoverCameras(config({ serial: '', clientUserkey: '' }), 'ffmpeg', { open }),
     /Please enter the DVR serial number and the InstaOn client username and key first/);
   assert.equal(state.opts, undefined, 'no session opened');
 });
@@ -124,6 +124,6 @@ test('the session is closed even when the DVR fails', async () => {
     close: () => (closed = true),
     stats: { mode: 'relay' },
   }) as unknown as Tunnel;
-  await assert.rejects(discoverCameras(config(), { open }), /device refused/);
+  await assert.rejects(discoverCameras(config(), 'ffmpeg', { open }), /device refused/);
   assert.equal(closed, true);
 });

@@ -15,14 +15,18 @@ class SettingsServer extends HomebridgePluginUiServer {
     this.ready();
   }
 
-  /** body: the plugin's config block as currently shown on the page (saved or not). */
+  /**
+   * body: the plugin's config block as currently shown on the page (saved or not), with the DVR
+   * to connect to at the top level (the page sends one DVR at a time).
+   */
   async discover(body) {
     if (this.busy) {
       throw new RequestError('Already looking for cameras, please wait.', {});
     }
     this.busy = true;
     try {
-      return await discoverCameras(parseConfig(body ?? {}, bundledFfmpeg));
+      const config = parseConfig({ ...(body ?? {}), dvrs: undefined }, bundledFfmpeg);
+      return await discoverCameras(config.dvrs[0], config.ffmpegPath);
     } catch (err) {
       throw new RequestError(err instanceof Error ? err.message : String(err), {});
     } finally {

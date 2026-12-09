@@ -18,7 +18,9 @@ export interface CameraConfig {
   source?: string;
 }
 
-export interface PluginConfig {
+/** One DVR: its cloud, login and cameras. Each gets its own P2P session. */
+export interface DvrConfig {
+  /** Shown in the log: "DVR" with one DVR, else its name or "DVR 2"... */
   name: string;
   serial: string;
   profile: Profile;
@@ -29,11 +31,23 @@ export interface PluginConfig {
   /** InstaOn client identity, supplied by the user. */
   clientUsername: string;
   clientUserkey: string;
+  /** Local port for the tunnel's RTSP (127.0.0.1 only). 0 picks a free one. */
+  tunnelPort: number;
+  cameraMode: CameraMode;
+  /** In 'pick' mode, the cameras to show. Ignored in 'all' mode. */
+  cameras: CameraConfig[];
+}
+
+export interface PluginConfig {
+  name: string;
+  /**
+   * The DVRs, from `dvrs`. A config from 0.1 or 0.2 has its one DVR at the top level of the
+   * block instead; that is still read (the settings page moves it into `dvrs`).
+   */
+  dvrs: DvrConfig[];
   ffmpegPath: string;
   encoder: Encoder;
   vaapiDevice: string;
-  /** Local port for the tunnel's RTSP (127.0.0.1 only). 0 picks a free one. */
-  tunnelPort: number;
   maxBitrate: number;
   minBitrate: number;
   hdLive: boolean;
@@ -48,9 +62,6 @@ export interface PluginConfig {
   snapshotRefreshInterval: number;
   debugTunnel: boolean;
   debugFfmpeg: boolean;
-  cameraMode: CameraMode;
-  /** In 'pick' mode, the cameras to show. Ignored in 'all' mode. */
-  cameras: CameraConfig[];
   /** Settings from homebridge-instaon that no longer do anything. */
   retired: string[];
 }
@@ -92,10 +103,9 @@ export function resolveFfmpeg(configured: string, encoder: Encoder, bundled: str
   return bundled ?? 'ffmpeg';
 }
 
-/** Normalises the raw platform block, so the rest of the plugin never sees undefined. */
-export function parseConfig(raw: PlatformConfig, bundledFfmpeg?: string): PluginConfig {
-  const cameras: CameraConfig[] = Array.isArray(raw.cameras)
-    ? raw.cameras
+function parseCameras(value: unknown): CameraConfig[] {
+  return Array.isArray(value)
+    ? value
       .filter((c: Partial<CameraConfig>) => c && Number.isInteger(Number(c.channel)) && Number(c.channel) >= 1)
       .map((c: Partial<CameraConfig>) => ({
         name: str(c.name) || `Camera ${c.channel}`,
@@ -103,21 +113,60 @@ export function parseConfig(raw: PlatformConfig, bundledFfmpeg?: string): Plugin
         ...(str(c.source) ? { source: str(c.source) } : {}),
       }))
     : [];
+}
+
+/**
+ * One DVR's settings from `d`. The InstaOn client identity belongs to the app, not to a DVR, so
+ * a DVR in `dvrs` without its own uses the one at the top level.
+ */
+function parseDvr(d: Record<string, unknown>, top: Record<string, unknown>, name: unknown): DvrConfig {
+  const cameras = parseCameras(d.cameras);
+  return {
+    name: str(name),
+    serial: str(d.serial),
+    profile: oneOf<Profile>(d.profile, ['instaon', 'easy4ip'], 'instaon'),
+    mode: oneOf<Mode>(d.mode, ['auto', 'direct', 'relay'], 'auto'),
+    username: str(d.username),
+    password: typeof d.password === 'string' ? d.password : '',
+    clientUsername: str(d.clientUsername) || str(top.clientUsername),
+    clientUserkey: str(d.clientUserkey) || str(top.clientUserkey),
+    tunnelPort: num(d.tunnelPort, 0, 0, 65535),
+    // A config that lists cameras (including every config written before cameraMode existed)
+    // keeps exactly those; a new one gets every camera on the DVR.
+    cameraMode: oneOf<CameraMode>(d.cameraMode, ['all', 'pick'], cameras.length ? 'pick' : 'all'),
+    cameras,
+  };
+}
+
+/**
+ * The DVRs: those in `dvrs`, after a DVR at the top level (configs from 0.1 and 0.2). With DVRs in
+ * `dvrs`, the top level counts as a DVR only if it has a serial or cameras.
+ */
+function parseDvrs(raw: PlatformConfig): DvrConfig[] {
+  const more = Array.isArray(raw.dvrs)
+    ? raw.dvrs.filter((d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null && !Array.isArray(d))
+    : [];
+  const first = parseDvr(raw, raw, raw.dvrName);
+  const dvrs = [
+    ...(more.length === 0 || first.serial || first.cameras.length ? [first] : []),
+    ...more.map((d) => parseDvr(d, raw, d.name)),
+  ];
+  dvrs.forEach((d, i) => {
+    d.name ||= dvrs.length === 1 ? 'DVR' : `DVR ${i + 1}`;
+  });
+  return dvrs;
+}
+
+/** Normalises the raw platform block, so the rest of the plugin never sees undefined. */
+export function parseConfig(raw: PlatformConfig, bundledFfmpeg?: string): PluginConfig {
   const encoder = oneOf<Encoder>(raw.encoder, ['libx264', 'h264_vaapi', 'h264_v4l2m2m'], 'libx264');
 
   return {
     name: str(raw.name) || 'InstaOn DVR',
-    serial: str(raw.serial),
-    profile: oneOf<Profile>(raw.profile, ['instaon', 'easy4ip'], 'instaon'),
-    mode: oneOf<Mode>(raw.mode, ['auto', 'direct', 'relay'], 'auto'),
-    username: str(raw.username),
-    password: typeof raw.password === 'string' ? raw.password : '',
-    clientUsername: str(raw.clientUsername),
-    clientUserkey: str(raw.clientUserkey),
+    dvrs: parseDvrs(raw),
     ffmpegPath: resolveFfmpeg(str(raw.ffmpegPath), encoder, bundledFfmpeg),
     encoder,
     vaapiDevice: str(raw.vaapiDevice) || '/dev/dri/renderD128',
-    tunnelPort: num(raw.tunnelPort, 0, 0, 65535),
     maxBitrate: num(raw.maxBitrate, 2500, 100, 8000),
     minBitrate: num(raw.minBitrate, 600, 0, 8000),
     hdLive: raw.hdLive !== false,
@@ -130,15 +179,11 @@ export function parseConfig(raw: PlatformConfig, bundledFfmpeg?: string): Plugin
     snapshotRefreshInterval: num(raw.snapshotRefreshInterval, 300, 0, 86400),
     debugTunnel: Boolean(raw.debugTunnel),
     debugFfmpeg: Boolean(raw.debugFfmpeg),
-    // A config that lists cameras (including every config written before cameraMode existed)
-    // keeps exactly those; a new one gets every camera on the DVR.
-    cameraMode: oneOf<CameraMode>(raw.cameraMode, ['all', 'pick'], cameras.length ? 'pick' : 'all'),
-    cameras,
     retired: RETIRED.filter((k) => raw[k] !== undefined),
   };
 }
 
 /** True when the DVR is used: every camera in 'all' mode, else any camera without a `source` URL. */
-export function usesDvr(config: PluginConfig): boolean {
-  return config.cameraMode === 'all' || config.cameras.some((c) => !c.source);
+export function usesDvr(dvr: DvrConfig): boolean {
+  return dvr.cameraMode === 'all' || dvr.cameras.some((c) => !c.source);
 }
