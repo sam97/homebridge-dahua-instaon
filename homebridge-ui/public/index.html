@@ -253,9 +253,9 @@
     const topDvr = Object.fromEntries(DVR_KEYS.filter((k) => block[k] !== undefined).map((k) => [k, block[k]]));
     if (block.dvrName) topDvr.name = block.dvrName;
     const more = (Array.isArray(block.dvrs) ? block.dvrs : []).filter((d) => d && typeof d === 'object' && !Array.isArray(d));
-    // Like the plugin: with DVRs in `dvrs`, an empty top level isn't a DVR.
-    const topIsDvr = !more.length || topDvr.serial || (Array.isArray(topDvr.cameras) && topDvr.cameras.length);
-    const dvrs = [...(topIsDvr ? [topDvr] : []), ...more].map(newDvr);
+    // Like the plugin: the DVRs in `dvrs`, else the one at the top level (top-level DVR settings
+    // beside `dvrs` are leftovers, and are removed on save).
+    const dvrs = (more.length ? more : [topDvr]).map(newDvr);
 
     function newDvr(cfg) {
       const rows = (Array.isArray(cfg.cameras) ? cfg.cameras : []).map((c) => ({
@@ -459,6 +459,17 @@
       return problems;
     }
 
+    // The Homebridge UI merges what a page sends into the block it holds, so a key the page removed
+    // (e.g. the top-level DVR of a 0.2 config, now in `dvrs`) would stay. Sending no block first
+    // makes it take this one whole. One update at a time, in order.
+    let saving = Promise.resolve();
+    function save() {
+      saving = saving
+        .then(() => homebridge.updatePluginConfig([]))
+        .then(() => homebridge.updatePluginConfig(blocks))
+        .catch((err) => console.error('Could not update the config:', err));
+    }
+
     let saveTimer;
     function sync() {
       collect();
@@ -488,7 +499,7 @@
         field.name.placeholder = `DVR ${i + 1}`;
       });
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => homebridge.updatePluginConfig(blocks), 150);
+      saveTimer = setTimeout(save, 150);
     }
 
     for (const k of [...TEXT, ...CLIENT, ...SELECT, ...Object.keys(NUMBER), ...BOOL]) {

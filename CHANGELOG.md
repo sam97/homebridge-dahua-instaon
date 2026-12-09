@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: saving 0.3.0's settings page left the old DVR settings behind.** The Homebridge UI keeps
+  keys a settings page removes, so after the move into `dvrs` the DVR's old top-level settings
+  stayed, and at the next start the plugin saw the same DVR twice (its cameras kept working, with
+  a configuration error in the log). Now, with DVRs in `dvrs`, top-level DVR settings are ignored
+  and listed in the log as no longer used, and the settings page removes them when you save.
+
 ## 0.3.0 (2026-12-09)
 
 - **Several DVRs.** DVRs are listed in `dvrs` (settings page: **Add another DVR**), each with its

@@ -42,7 +42,7 @@ export interface PluginConfig {
   name: string;
   /**
    * The DVRs, from `dvrs`. A config from 0.1 or 0.2 has its one DVR at the top level of the
-   * block instead; that is still read (the settings page moves it into `dvrs`).
+   * block instead; that is read when `dvrs` is empty (the settings page moves it into `dvrs`).
    */
   dvrs: DvrConfig[];
   ffmpegPath: string;
@@ -62,7 +62,7 @@ export interface PluginConfig {
   snapshotRefreshInterval: number;
   debugTunnel: boolean;
   debugFfmpeg: boolean;
-  /** Settings from homebridge-instaon that no longer do anything. */
+  /** Settings that no longer do anything: from homebridge-instaon, or a top-level DVR beside `dvrs`. */
   retired: string[];
 }
 
@@ -138,19 +138,25 @@ function parseDvr(d: Record<string, unknown>, top: Record<string, unknown>, name
   };
 }
 
-/**
- * The DVRs: those in `dvrs`, after a DVR at the top level (configs from 0.1 and 0.2). With DVRs in
- * `dvrs`, the top level counts as a DVR only if it has a serial or cameras.
- */
-function parseDvrs(raw: PlatformConfig): DvrConfig[] {
-  const more = Array.isArray(raw.dvrs)
+/** A DVR's settings at the top level of the block, as in configs from 0.1 and 0.2. */
+const TOP_LEVEL_DVR = ['serial', 'profile', 'mode', 'username', 'password', 'tunnelPort', 'cameraMode', 'cameras', 'dvrName'];
+
+function dvrList(raw: PlatformConfig): Record<string, unknown>[] {
+  return Array.isArray(raw.dvrs)
     ? raw.dvrs.filter((d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null && !Array.isArray(d))
     : [];
-  const first = parseDvr(raw, raw, raw.dvrName);
-  const dvrs = [
-    ...(more.length === 0 || first.serial || first.cameras.length ? [first] : []),
-    ...more.map((d) => parseDvr(d, raw, d.name)),
-  ];
+}
+
+/**
+ * The DVRs in `dvrs`; without any, the one at the top level (configs from 0.1 and 0.2). With
+ * DVRs in `dvrs`, top-level DVR settings are left over from before and ignored: the Homebridge
+ * UI keeps keys a settings page removes, so they can linger after the move into `dvrs`.
+ */
+function parseDvrs(raw: PlatformConfig): DvrConfig[] {
+  const listed = dvrList(raw);
+  const dvrs = listed.length
+    ? listed.map((d) => parseDvr(d, raw, d.name))
+    : [parseDvr(raw, raw, raw.dvrName)];
   dvrs.forEach((d, i) => {
     d.name ||= dvrs.length === 1 ? 'DVR' : `DVR ${i + 1}`;
   });
@@ -179,7 +185,10 @@ export function parseConfig(raw: PlatformConfig, bundledFfmpeg?: string): Plugin
     snapshotRefreshInterval: num(raw.snapshotRefreshInterval, 300, 0, 86400),
     debugTunnel: Boolean(raw.debugTunnel),
     debugFfmpeg: Boolean(raw.debugFfmpeg),
-    retired: RETIRED.filter((k) => raw[k] !== undefined),
+    retired: [
+      ...RETIRED.filter((k) => raw[k] !== undefined),
+      ...(dvrList(raw).length ? TOP_LEVEL_DVR.filter((k) => raw[k] !== undefined) : []),
+    ],
   };
 }
 

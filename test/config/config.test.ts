@@ -92,11 +92,11 @@ test('camera mode: listed cameras mean "pick", none means "all"', () => {
 
 // ------------------------------------------------------------------ several DVRs
 
-test('more DVRs: the top level is the first, `dvrs` the others; the InstaOn client identity is shared', () => {
+test('DVRs in `dvrs`, each with its own settings; the InstaOn client identity is shared', () => {
   const c = parseConfig(raw({
-    serial: 'ABCDEFGH12345678', username: 'admin', password: 'pw', clientUsername: 'cu', clientUserkey: 'ck',
-    cameras: [{ name: 'Gate', channel: 1 }], tunnelPort: 18600, encoder: 'h264_vaapi',
+    clientUsername: 'cu', clientUserkey: 'ck', encoder: 'h264_vaapi',
     dvrs: [
+      { serial: 'ABCDEFGH12345678', username: 'admin', password: 'pw', cameras: [{ name: 'Gate', channel: 1 }], tunnelPort: 18600 },
       { name: ' Office ', serial: 'OFFICE0012345678', profile: 'easy4ip', username: 'u2', password: 'p2', mode: 'relay' },
       { serial: 'SHOP000012345678', username: 'u3', password: 'p3', clientUserkey: 'own', cameras: [{ channel: 4 }] },
       'junk', null, [],
@@ -110,6 +110,20 @@ test('more DVRs: the top level is the first, `dvrs` the others; the InstaOn clie
   ]);
   assert.deepEqual(c.dvrs.map((d) => [d.clientUsername, d.clientUserkey]), [['cu', 'ck'], ['cu', 'ck'], ['cu', 'own']]);
   assert.deepEqual(c.dvrs[2].cameras, [{ name: 'Camera 4', channel: 4 }]);
+  assert.deepEqual(c.retired, []);
+});
+
+test('with DVRs in `dvrs`, top-level DVR settings left over from 0.2 are ignored and listed as unused', () => {
+  // As the Homebridge UI saves it after the move: it keeps the keys the settings page removed.
+  const c = parseConfig(raw({
+    serial: 'ABCDEFGH12345678', username: 'admin', password: 'pw', cameraMode: 'pick', cameras: [{ name: 'Gate', channel: 1 }],
+    dvrName: 'Old', clientUsername: 'cu', clientUserkey: 'ck',
+    dvrs: [{ serial: 'ABCDEFGH12345678', username: 'admin', password: 'pw', cameras: [{ name: 'Gate', channel: 1 }] }],
+  }));
+  assert.equal(c.dvrs.length, 1);
+  assert.equal(c.dvrs[0].name, 'DVR');
+  assert.deepEqual(c.retired, ['serial', 'username', 'password', 'cameraMode', 'cameras', 'dvrName']);
+  assert.ok(!c.retired.includes('clientUsername'), 'the client identity is shared, not a DVR setting');
 });
 
 test('one DVR in `dvrs` (as the settings page saves it) is read like one at the top level', () => {
@@ -119,9 +133,7 @@ test('one DVR in `dvrs` (as the settings page saves it) is read like one at the 
   assert.equal(inList.dvrs[0].name, 'DVR', 'one DVR keeps the log label it had');
 });
 
-test('all DVRs in `dvrs`: an empty top level is not a DVR; the first DVR can be named', () => {
-  const c = parseConfig(raw({ clientUsername: 'cu', dvrs: [{ serial: 'AAAAAAAA11111111' }, { serial: 'BBBBBBBB22222222' }] }));
-  assert.deepEqual(c.dvrs.map((d) => [d.name, d.serial, d.clientUsername]), [['DVR 1', 'AAAAAAAA11111111', 'cu'], ['DVR 2', 'BBBBBBBB22222222', 'cu']]);
+test('a 0.2 config (no `dvrs`) is one DVR at the top level, which can be named', () => {
   assert.equal(parseConfig(raw({ dvrName: 'Home', serial: 'AAAAAAAA11111111' })).dvrs[0].name, 'Home');
   assert.equal(parseConfig(raw({ dvrs: [] })).dvrs.length, 1, 'with no DVR anywhere, the top level is still checked (and reported)');
 });

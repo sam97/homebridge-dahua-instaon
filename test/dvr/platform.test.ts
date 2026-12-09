@@ -66,8 +66,7 @@ const cam = (name: string, channel: number) => ({ name, channel, source: `rtsp:/
 
 test('two DVRs: each keeps its own cameras (same channel numbers), the stale one is removed', async () => {
   const { api, log, errors } = await run({
-    serial: A, cameras: [cam('Gate', 1)],
-    dvrs: [{ name: 'Office', serial: B, cameras: [cam('Desk', 1), cam('Door', 2)] }],
+    dvrs: [{ serial: A, cameras: [cam('Gate', 1)] }, { name: 'Office', serial: B, cameras: [cam('Desk', 1), cam('Door', 2)] }],
   }, [cachedAccessory('Gate', A, 1), cachedAccessory('Old', A, 5), cachedAccessory('Desk', B, 1)]);
   assert.deepEqual(errors, []);
   assert.deepEqual(api.updated.sort(), ['Desk', 'Gate'], 'cached cameras of both DVRs are restored');
@@ -85,8 +84,10 @@ test('one DVR: labels stay as before', async () => {
 
 test("a DVR with a configuration problem doesn't stop the others, and no camera is removed", async () => {
   const { api, errors } = await run({
-    serial: A, cameras: [cam('Gate', 1)],
-    dvrs: [{ name: 'Office', serial: B, cameras: [{ name: 'Desk', channel: 1 }] }], // needs the DVR, has no login
+    dvrs: [
+      { serial: A, cameras: [cam('Gate', 1)] },
+      { name: 'Office', serial: B, cameras: [{ name: 'Desk', channel: 1 }] }, // needs the DVR, has no login
+    ],
   }, [cachedAccessory('Gate', A, 1), cachedAccessory('Desk', B, 1)]);
   assert.deepEqual(api.updated, ['Gate']);
   assert.deepEqual(api.unregistered, [], "Office's camera stays (it isn't gone from the config)");
@@ -97,8 +98,8 @@ test("a DVR with a configuration problem doesn't stop the others, and no camera 
 
 test('the same DVR twice, or the same tunnel port, is refused for the later one', async () => {
   const { api, errors } = await run({
-    serial: A, cameras: [cam('Gate', 1)], tunnelPort: 18600,
     dvrs: [
+      { serial: A, cameras: [cam('Gate', 1)], tunnelPort: 18600 },
       { name: 'Copy', serial: A, cameras: [cam('Gate again', 2)] },
       { name: 'Shop', serial: B, cameras: [cam('Till', 1)], tunnelPort: 18600 },
     ],
@@ -119,4 +120,15 @@ test('a DVR moved from the top level into `dvrs` keeps its cameras (same accesso
   assert.deepEqual(errors, []);
   assert.deepEqual([api.updated, api.registered, api.unregistered], [['Gate'], [], []]);
   assert.ok(log.lines.some((l) => l.msg === 'Restoring camera Gate (ch 1)'));
+});
+
+test('top-level DVR settings left beside `dvrs` (as the Homebridge UI keeps them) are ignored, not a second DVR', async () => {
+  const { api, log, errors } = await run({
+    serial: A, cameraMode: 'pick', cameras: [cam('Gate', 1)],
+    dvrs: [{ serial: A, cameras: [cam('Gate', 1)] }],
+  }, [cachedAccessory('Gate', A, 1)]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual([api.updated, api.registered, api.unregistered], [['Gate'], [], []]);
+  assert.ok(log.lines.some((l) => l.msg === 'Restoring camera Gate (ch 1)'));
+  assert.ok(log.lines.some((l) => l.msg === 'These settings are no longer used and can be removed: serial, cameraMode, cameras'));
 });

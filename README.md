@@ -85,7 +85,8 @@ Each DVR has its own P2P session, so one that is offline, or has a problem in it
 doesn't stop the others. Cameras keep their identity in HomeKit when DVRs are added or removed.
 
 Configs from 0.1 and 0.2 have their one DVR's settings at the top level (`serial`, `username`,
-`cameras`...). Those still work, and the settings page moves them into `dvrs` when you save.
+`cameras`...). Those still work, and the settings page moves them into `dvrs` when you save. Once
+`dvrs` lists a DVR, top-level DVR settings are ignored.
 
 The login and keys live only in these settings (Homebridge's `config.json`). The settings UI
 shows them as password fields, but `config.json` itself is plain text, so please keep its file
