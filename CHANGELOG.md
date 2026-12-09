@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-09)
 
 - **Fixed: saving 0.3.0's settings page left the old DVR settings behind.** The Homebridge UI keeps
   keys a settings page removes, so after the move into `dvrs` the DVR's old top-level settings
