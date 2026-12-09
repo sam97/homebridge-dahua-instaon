@@ -16,7 +16,7 @@ view, **H.265 (HEVC) cameras included**: the plugin converts them to the H.264 t
 
 ## What you get
 - **One P2P session for all your cameras.** DVRs allow only a few sessions (a CP Plus DVR allows
-  4), so every camera shares one. It reconnects by itself with backoff after a network drop.
+  4), so every camera of a DVR shares one. It reconnects by itself with backoff after a network drop.
 - **Direct P2P with relay fallback.** Video normally flows straight between Homebridge and the DVR,
   with the cloud relay as a fallback when a direct path isn't possible.
 - **Snapshots** from the main stream, cached and refreshed in the background; while you watch, they
@@ -29,6 +29,7 @@ view, **H.265 (HEVC) cameras included**: the plugin converts them to the H.264 t
   libx264.
 - **Your own sources:** any camera can use an RTSP or HTTP URL instead of the DVR, for example from
   go2rtc.
+- **Several DVRs** in one plugin, each with its own session and cameras, even on different clouds.
 
 ## Requirements
 - Homebridge 1.8 or 2.x, on Node.js 22, 24 or 26.
@@ -53,20 +54,39 @@ view, **H.265 (HEVC) cameras included**: the plugin converts them to the H.264 t
    keeps the cameras apart from your other accessories, so a camera problem can't affect them.
 5. Restart Homebridge, and add the cameras in the Home app.
 
+To add another DVR, press **Add another DVR** in the settings, and set it up the same way.
+
 A minimal config:
 ```json
 {
   "platform": "InstaOnDVR",
   "name": "InstaOn DVR",
-  "serial": "<your DVR serial>",
-  "username": "admin",
-  "password": "<DVR password>",
   "clientUsername": "<InstaOn client username>",
-  "clientUserkey": "<InstaOn client key>"
+  "clientUserkey": "<InstaOn client key>",
+  "dvrs": [
+    { "serial": "<your DVR serial>", "username": "admin", "password": "<DVR password>" }
+  ]
 }
 ```
-That adds every camera on the DVR. To show only some, add `"cameraMode": "pick"` and a list:
-`"cameras": [{ "name": "Front Gate", "channel": 1 }, { "name": "Parking", "channel": 2 }]`.
+That adds every camera on the DVR. To show only some, add `"cameraMode": "pick"` and a list to
+the DVR: `"cameras": [{ "name": "Front Gate", "channel": 1 }, { "name": "Parking", "channel": 2 }]`.
+
+### Several DVRs
+Each DVR in `dvrs` has its own `serial`, login, `profile`, `mode`, `cameraMode`, `cameras` and
+`tunnelPort`, and a `name` for the log. The encoder, sound and snapshot settings are shared, and so
+is the InstaOn client identity: it belongs to the app, so one serves every InstaOn DVR.
+```json
+"dvrs": [
+  { "name": "Home", "serial": "<home DVR serial>", "username": "admin", "password": "<home DVR password>" },
+  { "name": "Office", "profile": "easy4ip", "serial": "<office DVR serial>", "username": "admin", "password": "<office DVR password>" }
+]
+```
+Each DVR has its own P2P session, so one that is offline, or has a problem in its settings,
+doesn't stop the others. Cameras keep their identity in HomeKit when DVRs are added or removed.
+
+Configs from 0.1 and 0.2 have their one DVR's settings at the top level (`serial`, `username`,
+`cameras`...). Those still work, and the settings page moves them into `dvrs` when you save.
+
 The login and keys live only in these settings (Homebridge's `config.json`). The settings UI
 shows them as password fields, but `config.json` itself is plain text, so please keep its file
 permissions and backups private, as for any camera plugin.
@@ -74,17 +94,18 @@ permissions and backups private, as for any camera plugin.
 ### Settings
 | Setting | Default | |
 |---|---|---|
-| `profile` | `instaon` | `instaon` (CP Plus) or `easy4ip` (Dahua, Imou, Intelbras Mibo). |
-| `cameraMode` | `all` | `all`: every camera on the DVR, found at startup. `pick`: only the `cameras` list. A config that lists cameras without `cameraMode` keeps just those. |
-| `mode` | `auto` | `auto` (direct, falling back to the relay), `direct` or `relay`. |
+| `profile` | `instaon` | Per DVR. `instaon` (CP Plus) or `easy4ip` (Dahua, Imou, Intelbras Mibo). |
+| `cameraMode` | `all` | Per DVR. `all`: every camera on the DVR, found at startup. `pick`: only the `cameras` list. A config that lists cameras without `cameraMode` keeps just those. |
+| `mode` | `auto` | Per DVR. `auto` (direct, falling back to the relay), `direct` or `relay`. |
 | `encoder` | `libx264` | `libx264`, `h264_vaapi` or `h264_v4l2m2m`. |
 | `hdLive` | `true` | Decode the main stream for full-screen views. Please turn it off on a Raspberry Pi. |
 | `audio` | `false` | Sound in live view. The DVR must have audio on for both the main and sub streams. |
 | `audioCodec` | `auto` | `auto` (AAC-ELD if the FFmpeg in use has libfdk_aac, else Opus), `aac-eld` or `opus`. |
 | `audioGain` | `0` | Boost for quiet microphones, in dB (0 to 30). |
 | `maxBitrate` | `2500` | Highest live bitrate sent to HomeKit (kbps). |
-| `cameras[].source` | | With `pick`: an RTSP or HTTP URL to use for this camera instead of the DVR. |
-| `tunnelPort` | `0` | The tunnel's local port on 127.0.0.1 (0 = automatic). It is never exposed on your network. |
+| `cameras[].source` | | Per DVR, with `pick`: an RTSP or HTTP URL to use for this camera instead of the DVR. |
+| `tunnelPort` | `0` | Per DVR. The tunnel's local port on 127.0.0.1 (0 = automatic). It is never exposed on your network. |
+| `dvrs` | | The DVRs (see *Several DVRs*). The settings marked *Per DVR* go in each. |
 | `ffmpegPath` | | A specific FFmpeg binary. |
 | `debugTunnel` | `false` | Log the tunnel's protocol messages. Keys and passwords are always hidden. |
 

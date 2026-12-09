@@ -19,7 +19,7 @@
       },
       "serial": {
         "title": "DVR serial number",
-        "description": "As shown in the vendor's app (device details) or on the DVR's label.",
+        "description": "Older configs (0.1, 0.2): the one DVR's setting. New configs list DVRs in \"DVRs\". As shown in the vendor's app (device details) or on the DVR's label.",
         "type": "string",
         "placeholder": "e.g. 1A2B3C4D5E6F7G8H"
       },
@@ -40,7 +40,8 @@
               "easy4ip"
             ]
           }
-        ]
+        ],
+        "description": "Older configs (0.1, 0.2): the one DVR's setting. New configs list DVRs in \"DVRs\"."
       },
       "mode": {
         "title": "Connection",
@@ -65,16 +66,19 @@
               "relay"
             ]
           }
-        ]
+        ],
+        "description": "Older configs (0.1, 0.2): the one DVR's setting. New configs list DVRs in \"DVRs\"."
       },
       "username": {
         "title": "DVR username",
         "type": "string",
-        "placeholder": "admin"
+        "placeholder": "admin",
+        "description": "Older configs (0.1, 0.2): the one DVR's setting. New configs list DVRs in \"DVRs\"."
       },
       "password": {
         "title": "DVR password",
-        "type": "string"
+        "type": "string",
+        "description": "Older configs (0.1, 0.2): the one DVR's setting. New configs list DVRs in \"DVRs\"."
       },
       "clientUsername": {
         "title": "InstaOn client username",
@@ -103,7 +107,7 @@
             ]
           }
         ],
-        "description": "With \"All\", every camera on the DVR is added at startup, named as on the DVR. A config that lists cameras but has no camera choice keeps only those."
+        "description": "Older configs (0.1, 0.2): the one DVR's setting. New configs list DVRs in \"DVRs\". With \"All\", every camera on the DVR is added at startup, named as on the DVR. A config that lists cameras but has no camera choice keeps only those."
       },
       "cameras": {
         "title": "Cameras",
@@ -133,7 +137,8 @@
               "placeholder": "rtsp://…"
             }
           }
-        }
+        },
+        "description": "Older configs (0.1, 0.2): the one DVR's setting. New configs list DVRs in \"DVRs\"."
       },
       "encoder": {
         "title": "H.264 encoder",
@@ -249,7 +254,144 @@
         "type": "integer",
         "default": 0,
         "minimum": 0,
-        "maximum": 65535
+        "maximum": 65535,
+        "description": "Older configs (0.1, 0.2): the one DVR's setting. New configs list DVRs in \"DVRs\"."
+      },
+      "dvrName": {
+        "title": "Older configs: the DVR's name in the log",
+        "type": "string",
+        "placeholder": "e.g. Home"
+      },
+      "dvrs": {
+        "title": "DVRs",
+        "description": "Each DVR with its own session, login and cameras. The encoder, sound and snapshot settings and the InstaOn client identity are shared.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "title": "Name (in the log)",
+              "type": "string",
+              "placeholder": "e.g. Office"
+            },
+            "serial": {
+              "title": "DVR serial number",
+              "description": "As shown in the vendor's app (device details) or on the DVR's label.",
+              "type": "string",
+              "placeholder": "e.g. 1A2B3C4D5E6F7G8H"
+            },
+            "profile": {
+              "title": "Cloud",
+              "type": "string",
+              "default": "instaon",
+              "oneOf": [
+                {
+                  "title": "CP Plus / InstaOn",
+                  "enum": [
+                    "instaon"
+                  ]
+                },
+                {
+                  "title": "Dahua / Easy4ip (Imou, Intelbras Mibo)",
+                  "enum": [
+                    "easy4ip"
+                  ]
+                }
+              ]
+            },
+            "mode": {
+              "title": "Connection",
+              "type": "string",
+              "default": "auto",
+              "oneOf": [
+                {
+                  "title": "Automatic: direct, falling back to the cloud relay",
+                  "enum": [
+                    "auto"
+                  ]
+                },
+                {
+                  "title": "Direct only (hole punch)",
+                  "enum": [
+                    "direct"
+                  ]
+                },
+                {
+                  "title": "Cloud relay only",
+                  "enum": [
+                    "relay"
+                  ]
+                }
+              ]
+            },
+            "username": {
+              "title": "DVR username",
+              "type": "string",
+              "placeholder": "admin"
+            },
+            "password": {
+              "title": "DVR password",
+              "type": "string"
+            },
+            "cameraMode": {
+              "title": "Cameras",
+              "type": "string",
+              "default": "all",
+              "oneOf": [
+                {
+                  "title": "All cameras on the DVR",
+                  "enum": [
+                    "all"
+                  ]
+                },
+                {
+                  "title": "Only the cameras listed below",
+                  "enum": [
+                    "pick"
+                  ]
+                }
+              ],
+              "description": "With \"All\", every camera on the DVR is added at startup, named as on the DVR. A config that lists cameras but has no camera choice keeps only those."
+            },
+            "cameras": {
+              "title": "Cameras",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "channel"
+                ],
+                "properties": {
+                  "name": {
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "channel": {
+                    "title": "DVR channel",
+                    "description": "Channel number on the DVR, starting at 1.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 64
+                  },
+                  "source": {
+                    "title": "Source URL (optional)",
+                    "description": "An RTSP or HTTP URL to use instead of the DVR, for example from a restreamer such as go2rtc.",
+                    "type": "string",
+                    "placeholder": "rtsp://…"
+                  }
+                }
+              }
+            },
+            "tunnelPort": {
+              "title": "Local tunnel port (127.0.0.1 only; 0 = automatic)",
+              "type": "integer",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 65535
+            }
+          }
+        }
       },
       "snapshotMaxAge": {
         "title": "Snapshot cache age before refresh (s)",
@@ -276,19 +418,10 @@
     }
   },
   "layout": [
-    "profile",
-    "serial",
-    "username",
-    {
-      "key": "password",
-      "type": "password"
-    },
     {
       "type": "fieldset",
-      "title": "InstaOn client identity",
-      "condition": {
-        "functionBody": "return !model.profile || model.profile === 'instaon';"
-      },
+      "title": "InstaOn client",
+      "description": "Needed for InstaOn DVRs; one identity serves all of them.",
       "items": [
         "clientUsername",
         {
@@ -298,30 +431,41 @@
       ]
     },
     {
-      "type": "fieldset",
-      "title": "Cameras",
-      "expandable": true,
-      "expanded": false,
+      "key": "dvrs",
+      "type": "array",
+      "orderable": false,
+      "buttonText": "Add a DVR",
       "items": [
-        "cameraMode",
+        "dvrs[].name",
+        "dvrs[].profile",
+        "dvrs[].serial",
+        "dvrs[].username",
         {
-          "key": "cameras",
+          "key": "dvrs[].password",
+          "type": "password"
+        },
+        "dvrs[].mode",
+        "dvrs[].cameraMode",
+        {
+          "key": "dvrs[].cameras",
           "type": "array",
           "orderable": false,
           "buttonText": "Add camera",
-          "condition": {
-            "functionBody": "return model.cameraMode === 'pick';"
-          },
           "items": [
-            "cameras[].name",
+            "dvrs[].cameras[].name",
             {
-              "key": "cameras[].channel",
+              "key": "dvrs[].cameras[].channel",
               "type": "number"
             },
-            "cameras[].source"
+            "dvrs[].cameras[].source"
           ]
+        },
+        {
+          "key": "dvrs[].tunnelPort",
+          "type": "number"
         }
-      ]
+      ],
+      "title": "DVRs"
     },
     "hdLive",
     "audio",
@@ -341,7 +485,6 @@
           "key": "audioGain",
           "type": "number"
         },
-        "mode",
         {
           "key": "snapshotMaxAge",
           "type": "number"
@@ -351,10 +494,6 @@
           "type": "number"
         },
         "ffmpegPath",
-        {
-          "key": "tunnelPort",
-          "type": "number"
-        },
         "name",
         "debugTunnel",
         "debugFfmpeg"

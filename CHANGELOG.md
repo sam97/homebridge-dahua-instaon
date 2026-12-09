@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Several DVRs.** DVRs are listed in `dvrs` (settings page: **Add another DVR**), each with its
+  own P2P session, cloud, login and cameras. The encoder, sound and snapshot settings and the
+  InstaOn client identity are shared. A DVR that can't start doesn't stop the others.
+  A 0.1/0.2 config, with its DVR at the top level, still works; the settings page moves it into
+  `dvrs` when saved (0.2.0 can't read that, so please don't downgrade after saving).
+- **Settings page:** the InstaOn client identity has its own card, shown while a DVR uses
+  InstaOn; the connection type and tunnel port moved from *Advanced* to each DVR's *Connection
+  options*.
 - **Settings page: a placeholder for a missing camera picture.** A camera icon with "Press Connect"
   (cameras added by hand) or "No picture" (with the reason on hover), instead of a blank box.
 - **Fixed: cameras with an HTTP source URL.** FFmpeg was always given the RTSP transport option,
