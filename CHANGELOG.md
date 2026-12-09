@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-09)
 
 - **Several DVRs.** DVRs are listed in `dvrs` (settings page: **Add another DVR**), each with its
   own P2P session, cloud, login and cameras. The encoder, sound and snapshot settings and the
